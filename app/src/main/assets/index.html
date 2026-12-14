@@ -1,0 +1,81 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
+<title>Pocket</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:24px 16px 80px;max-width:560px;background:#f6f5ef;color:#193d36;font:16px system-ui}header,article,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}section,dialog{padding:21px;border:0;border-radius:24px;background:#16493f;color:white;margin:18px auto}h1{font-size:36px;margin:6px 0 20px}button,input,select{font:inherit;border:0;border-radius:16px;padding:12px;background:#e5ebe4;color:#173c33;cursor:pointer}button{font-size:14px;font-weight:600}button.active,section button{background:#d6f69b}nav{overflow:auto;justify-content:start}article{background:white;padding:15px;border-radius:18px;margin:8px 0;cursor:pointer}article div{overflow-wrap:anywhere;min-width:0}strong{white-space:nowrap}small{display:block;color:#63756d;margin-top:5px}dialog{width:min(94%,420px);margin:auto}dialog::backdrop{background:#10292388}input,select{width:100%;margin:4px 0 12px;background:white}p{line-height:1.5}#status{margin:16px 0}h2{margin:0}#actions{display:flex;gap:6px;flex-wrap:wrap}
+#funds{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}#funds span{background:#fff;padding:9px;border-radius:12px;font-size:13px}dialog{max-height:92vh;overflow:auto}details{margin-top:16px}summary{cursor:pointer;font-weight:600}#payments button{margin-top:8px}#cards article{font-size:14px}</style>
+<header><h2>Pocket</h2><button id=settings>Profile</button><button onclick="edit()">＋ Add entry</button></header>
+<section><header><button onclick="move(-1)">‹</button><b id=period></b><button onclick="move(1)">›</button></header>
+<br>Spent<h1 id=spent></h1><header><span id=income></span><span id=net></span></header></section>
+<header><button onclick="edit(null,true)">＋ Monthly bill</button><button id=scan></button></header>
+<div id=funds></div><details open><summary>Credit cards · current estimates</summary><div id=cards></div></details><small id=status></small><nav id=tabs></nav><main id=list></main>
+<dialog id=cardModal><form id=cardForm>
+<h3 id=cardName></h3>
+<button type=button id=latestCycle></button><label>Latest statement date<input id=statementDate type=date required></label>
+<label>Payment due date<input id=dueDate type=date required></label>
+<label>Full statement balance in ₹<input id=statementValue type=number min=0 step=.01 required></label>
+<p>Enter the latest statement each month. Estimates include purchases after the statement day and payments you confirm below.</p>
+<button type=submit>Save statement</button> <button type=button onclick="document.getElementById('cardModal').close()">Close</button>
+<div id=payments></div></form></dialog>
+<dialog id=modal><form id=editor>
+<h3 id=title></h3>
+<label>Name<input id=merchant required maxlength=80></label>
+<label>Amount in ₹<input id=amount type=number min=.01 step=.01 required></label>
+<label id=dayLabel>Day each month<input id=day type=number min=1 max=31></label>
+<label id=dateLabel>Date<input type=date id=when></label>
+<label id=kindLabel>Type<select id=kind><option>Expense<option>Income<option>Transfer<option>Investment<option>Ignored</select></label>
+<label>Account / paid from<select id=wallet></select></label>
+<label id=toLabel>Transfer to<select id=to></select></label>
+<label id=fundLabel>Spending purpose<select id=fund></select></label>
+<label id=catLabel>Category or note<input id=category maxlength=100></label>
+<div id=actions></div></form></dialog>
+<style>
+#setup{background:#fafaf5;color:#16493f;width:min(96%,540px)}
+#setup::backdrop{background:#173c33}
+#setup button{margin:4px 0}
+#setup .active{background:#16493f;color:white}
+#setup fieldset{border:0;padding:0;margin:12px 0}
+#setup label{display:block;font-size:14px;font-weight:500}
+#setup input,#setup select{border:1px solid #cad6ce;color:#193d36}
+#setup input[type=checkbox]{width:auto}
+#setup .group{border-top:1px solid #d8ddd7;padding:12px 0}
+#setup .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#setup summary{margin-bottom:10px}
+#feedback{color:#904521}
+</style>
+<dialog id=setup>
+<header><h2 id=greeting>Welcome to Pocket</h2><button id=closeSetup>Close</button></header>
+<p id=intro>Set up your own ledger or restore an existing profile.</p>
+<details id=backupPanel><summary>Backup & restore</summary>
+<p id=cloudState>Google Drive is available in the Android build.</p>
+<div id=cloudButtons hidden>
+<p>Connect a Google account to save your full ledger, profile and payment identifiers to Pocket’s private Drive folder. No SMS bodies are included. Backups have no separate password.</p>
+<button id=connect>Connect & back up daily</button>
+<button id=restore>Restore from Drive</button>
+<button id=disable>Stop daily backup</button></div>
+<button id=importFile>Import Pocket JSON</button>
+<input id=file type=file accept=".json,application/json" hidden>
+<button id=exportFile>Export JSON</button>
+</details>
+
+<small id=progress></small>
+<form id=wizard>
+<fieldset><h3>Which accounts do you use?</h3>
+<label>Profile name<input id=profileName required maxlength=40 placeholder="Your name"></label>
+<p>Start with your salary or main account. Give each account a spending purpose.</p>
+<div id=banks></div><button id=addBank type=button>＋ Bank account</button></fieldset>
+<fieldset><h3>Any credit cards?</h3>
+<p>Enter statement and payment days. Repayments come from your main account.</p>
+<div id=credit></div><button id=addCard type=button>＋ Credit card</button></fieldset>
+<fieldset><h3>What repeats each month?</h3>
+<p>Add bills, instalments and allocations. Leave the destination blank for expenses. Existing transactions stay unchanged.</p>
+<div id=recurring></div><button id=addRule type=button>＋ Monthly item</button></fieldset>
+<fieldset><h3>How should Pocket track payments?</h3>
+<label>Salary and card payment account<select id=mainBank></select></label>
+<label>Debit card reimbursed from other accounts<select id=posBank></select></label>
+<label><input type=checkbox id=smsOpt> Scan recent SMS on this device</label>
+<p>Reads up to 30 days on opening with your permission. You can change this later. Drive backup is optional in settings.</p></fieldset>
+<p id=feedback role=alert></p><header><button type=button id=backStep>Back</button><button type=submit class=active id=nextStep>Continue</button></header>
+</form></dialog>
+<script src=ledger.js></script><script src=app.js></script>
+<script src=profile.js></script>

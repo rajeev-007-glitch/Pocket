@@ -1,0 +1,16 @@
+Personal.json
+.gradle/
+**/build/
+local.properties
+.local-signing/
+.idea/
+.DS_Store
+*.jks
+*.keystore
+*.apk
+*.aab
+*.json
+.env
+.env.*
+*.pem
+*.key
