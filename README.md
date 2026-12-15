@@ -4,7 +4,7 @@ An Android expense tracker for INR bank alerts, transfers, card statements and r
 
 Open app/src/main/assets/index.html in a browser. A fresh installation starts with a four-step setup. Select Settings to change accounts, card cycles, the primary account, reimbursement preferences, recurring items and SMS access. Existing prototype data migrates to Personal. Each installation has one active ledger.
 
-For the original configuration, open Backup & restore and choose Import Pocket JSON. Select the private Personal.json from the project root. It includes the original rules and December solar entry, without live SMS history. Keep this file private and outside the APK. Import replaces local data after confirmation. Browser JSON exports are unencrypted.
+For a previously exported configuration, open Backup & restore and choose Import Pocket JSON. Select your own backup file. Keep this file private and outside the APK. Import replaces local data after confirmation. Browser JSON exports are unencrypted.
 
 Choose Try sample alerts to exercise SMS parsing. Demo entries persist in browser local storage where supported. Choose Monthly bill and use today's day number to try Due. Choose an existing expense to settle a bill without adding a second charge. Due includes earlier months. Stopping a schedule leaves already generated entries intact.
 
@@ -26,8 +26,10 @@ Treat totals as estimates. English INR heuristics can miss alerts, import unrela
 
 Configure recurring transfers between your accounts under Monthly. Link an imported bank transfer to a pending allocation in Due. Pocket does not move money.
 
-Tap either card to enter the latest statement date, full statement amount and due date. Update every month. The current estimate uses the statement balance plus later purchases minus confirmed Axis repayments. Confirm just one alert per payment. Explicit manual Axis-to-card transfers count immediately. The statement day is included in the starting balance. Missed alerts, refunds, fees, same-day activity and duplicate confirmations can affect estimates. Check the issuer statement for actual dues. No notifications or automatic payments are configured.
+Tap a card to enter the latest statement date, full statement amount and due date. Update every month. The current estimate uses the statement balance plus later purchases minus confirmed repayments. Confirm just one alert per payment. Explicit manual primary-account-to-card transfers count immediately. The statement day is included in the starting balance. Missed alerts, refunds, fees, same-day activity and duplicate confirmations can affect estimates. Check the issuer statement for actual dues. No notifications or automatic payments are configured.
 
 ## Standalone local APK for macOS
 
 Run `./build-local.sh` with Android Studio, SDK platform android-37.0 and build-tools 36.0.0. The signed APK is at app/build/local/Pocket-local.apk. This build uses the local file bridge and omits the network permission and Drive dependencies. Keep .local-signing/debug.jks private and available to sign updates. Export a backup before changing signing keys or uninstalling. Importing a profile disables SMS until you enable it in Settings and choose Scan SMS.
+
+The installer only copies a profile if you explicitly pass a backup path as its first argument. Keep all real backups outside version control. Use fictional data for examples, test fixtures and screenshots.

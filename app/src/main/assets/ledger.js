@@ -21,7 +21,7 @@ function parseAlert([id,time,body,sender]){
   const category=/swiggy|zomato/i.test(event)?'Food':/uber|ola\b/i.test(event)?'Travel':/salary/i.test(event)?'Salary':''
   const info=identify(body,sender,debit)
   const label=info.settled?'Card payment':credit&&/cashback/i.test(body)?'Cashback':category
-  const payee=debit&&value===solarAmount ? event.match(/\bto\s+(?:vpa\s+)?([a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]*)(?=\s|$|[,.](?:\s|$))/i)?.[1]?.toLowerCase():undefined
+  const payee=debit&&value===instalmentAmount ? event.match(/\bto\s+(?:vpa\s+)?([a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]*)(?=\s|$|[,.](?:\s|$))/i)?.[1]?.toLowerCase():undefined
   return {id,time,value,channel,nonTransfer,name:payee||name,payee,account,ref,category:label,sender,...info,type:info.settled?'Transfer':debit?'Expense':'Income'}
 }
 // Sender headers are parsing hints, not proof of authenticity.
@@ -135,25 +135,25 @@ function schedule(db,now){
 function total(items,type){return items.filter(x=>x.type===type).reduce((s,x)=>s+x.value,0)}
 if(typeof module!=='undefined')module.exports={ingest,schedule,total,month}
 
-let wallets=['Axis','HDFC','Kotak','SBI','Axis Privilege Amex','Flipkart SBI']
-let funds={Axis:'General',HDFC:'Vacation',SBI:'Household',Kotak:'Savings & investments','Axis Privilege Amex':'General','Flipkart SBI':'Online shopping'}
-let solarAmount=206500
+let wallets=[]
+let funds={}
+let instalmentAmount
 let activeProfile
 function configure(profile,rules=[]){
-  solarAmount=rules.find(r=>r.id==="solar")?.value
+  instalmentAmount=rules.find(r=>r.firstNumber)?.value
   activeProfile=profile
   wallets=profile.accounts.map(a=>a.name)
   funds=Object.fromEntries(profile.accounts.map(a=>[a.name,a.fund]))
 }
 function cardsForProfile(){
-  return activeProfile?activeProfile.accounts.filter(a=>a.issue).map(a=>a.name):wallets.slice(4)
+  return activeProfile?activeProfile.accounts.filter(a=>a.issue).map(a=>a.name):[]
 }
-function primary(){return activeProfile?.primary||'Axis'}
+function primary(){return activeProfile?.primary}
 function identify(body,sender='',debit){
   const source=String(sender)+' '+body
   let bank=/axis/i.test(sender)?'Axis':/hdfc/i.test(sender)?'HDFC':/kotak|kotakb|kotakm/i.test(sender)?'Kotak':/sbi/i.test(sender)?'SBI':
     ['Axis','SBI','HDFC','Kotak'].find(w=>body.toLowerCase().includes(w.toLowerCase()))
-  const card=/sbicrd|credit card|\bcc\b|amex|privilege|flipkart sbi/i.test(source)
+  const card=/sbicrd|credit card|\bcc\b|amex|mastercard credit|visa credit/i.test(source)
   const settlement=/bill payment|payment (?:of .*? )?received|payment towards|card payment|credit card bill/i.test(body)&&card
   if(activeProfile){
     const banks=activeProfile.accounts.filter(a=>!a.issue)
@@ -169,13 +169,7 @@ function identify(body,sender='',debit){
     const pos=!!wallet&&wallet===activeProfile.pos&&debit&&/\bpos\b|debit card|card.*spent|spent.*card/i.test(body)
     return {wallet,pos,fund:pos?'':funds[wallet]}
   }
-  const target=/sbi/i.test(body)?wallets[5]:/axis (?:bank )?credit card|amex|privilege/i.test(body)?wallets[4]:''
-  let wallet=bank
-  if(card && !(settlement&&debit) && ['Axis','SBI'].includes(bank))wallet=bank==='Axis'?wallets[4]:wallets[5]
-  if(settlement && (debit?bank==='Axis':wallets.slice(4).includes(wallet)))
-    return {wallet:'Axis',to:debit?target:wallet,settled:true}
-  const pos=bank==='Kotak'&&debit&&/\bpos\b|debit card|card.*spent|spent.*card/i.test(body)
-  return {wallet,pos,fund:pos?'':funds[wallet]}
+  return {}
 }
 function route(x){
   return x.type==='Transfer'?[x.wallet,x.to].filter(Boolean).join(' → '):
@@ -183,7 +177,7 @@ function route(x){
 }
 function reconcile(db){
   for(const p of db.items.filter(x=>x.pos&&!x.edited&&x.type==='Expense')){
-    const choices=db.items.filter(t=>t.type==='Transfer'&&t.to===(activeProfile?.pos??'Kotak')&&wallets.includes(t.wallet)&&t.wallet!==t.to&&
+    const choices=db.items.filter(t=>t.type==='Transfer'&&t.to===activeProfile?.pos&&wallets.includes(t.wallet)&&t.wallet!==t.to&&
       !t.incoming&&t.value===p.value&&t.time>=p.time&&t.time-p.time<=3*86400000)
     const t=choices[0]
     if(choices.length===1&&db.items.filter(y=>y.pos&&y.type==='Expense'&&y.value===p.value&&y.time<=t.time&&t.time-y.time<=3*86400000).length===1){
@@ -212,7 +206,7 @@ if(typeof module!=='undefined')Object.assign(module.exports,{cardBalance})
 
 function cycle(card,now,selected=false){
   const custom=activeProfile?.accounts.find(a=>a.name===card)
-  const [issue,due]=custom?[custom.issue,custom.due]:card===wallets[4]?[20,10]:[24,14]
+  const {issue,due}=custom
   const at=(m,d)=>new Date(now.getFullYear(),m,Math.min(d,new Date(now.getFullYear(),m+1,0).getDate()))
   const m=now.getMonth()-(!selected&&now<at(now.getMonth(),issue)?1:0)
   return {statement:at(m,issue),due:at(m+(due<=issue?1:0),due)}
@@ -220,56 +214,67 @@ function cycle(card,now,selected=false){
 if(typeof module!=='undefined')Object.assign(module.exports,{cycle})
 
 function foreclosureReview(db,now){
-  const rule=db.rules.find(r=>r.id==='solar')
+  const rule=db.rules.find(r=>r.firstNumber)
   if(!rule)return false
   const m=rule.start+(rule.term||24)-rule.firstNumber
-  const last=db.items.find(x=>x.id==='solar-'+m)
+  const last=db.items.find(x=>x.id===rule.id+'-'+m)
   return month(now)>m || (month(now)===m && !!last &&
     (last.type==='Expense'||!!last.link))
 }
 if(typeof module!=='undefined')module.exports.foreclosureReview=foreclosureReview
 
-function solarMatches(db,x){
-  if(!x.id.startsWith('solar-')||!['Expense','Pending'].includes(x.type)||x.link)return []
-  return db.items.filter(y=>y.type==='Expense'&&y.value===x.value&&
-    !y.id.startsWith('solar-')&&!cardsForProfile().includes(y.wallet)&&
-    month(new Date(y.time))===Number(x.id.slice(6))&&!db.items.some(z=>z.link===y.id))
+function isInstalment(db,x){
+  return !!x&&db.rules.some(r=>r.firstNumber&&x.id.startsWith(r.id+'-'))
 }
-function linkSolar(db,x,y,remember=false){
-  if(!solarMatches(db,x).includes(y))return
-  if(remember&&y.payee)db.solarPayee=y.payee
+function instalmentMatches(db,x){
+  if(!isInstalment(db,x)||!['Expense','Pending'].includes(x.type)||x.link)return []
+  return db.items.filter(y=>y.type==='Expense'&&y.value===x.value&&
+    !isInstalment(db,y)&&!cardsForProfile().includes(y.wallet)&&
+    month(new Date(y.time))===Number(x.id.split('-').pop())&&!db.items.some(z=>z.link===y.id))
+}
+function linkInstalment(db,x,y,remember=false){
+  if(!instalmentMatches(db,x).includes(y))return
+  if(remember&&y.payee)db.loanPayee=y.payee
   x.beforeLink={type:x.type,category:y.category,edited:y.edited}
   x.link=y.id
   x.type='Ignored'
-  y.category=x.name+' · Sent to Dad'
+  y.category=x.name+' · Payment sent'
   y.edited=true
 }
-if(typeof module!=='undefined')Object.assign(module.exports,{solarMatches,linkSolar})
+if(typeof module!=='undefined')Object.assign(module.exports,{instalmentMatches,linkInstalment})
 
-function autoSolar(db){
-  if(!db.solarPayee)return
+function matchInstalments(db){
+  // Migrate old on-device backup keys without requiring a fresh import.
+  if(db.solarPayee){
+    db.loanPayee??=db.solarPayee
+    delete db.solarPayee
+  }
+  for(const item of db.items){
+    if(item.autoSolar){item.autoLoan=true;delete item.autoSolar}
+  }
+  if(!db.loanPayee)return
   for(const x of db.items){
-    if(x.type!=='Pending'||!x.id.startsWith('solar-'))continue
-    const matches=solarMatches(db,x)
+    if(x.type!=='Pending'||!isInstalment(db,x))continue
+    const matches=instalmentMatches(db,x)
     if(matches.length!==1)continue
     const y=matches[0]
-    if(y.edited||y.payee!==db.solarPayee||new Date(y.time).getDate()>(x.dueTime?new Date(x.dueTime).getDate():5))continue
-    linkSolar(db,x,y)
-    y.autoSolar=true
+    if(y.edited||y.payee!==db.loanPayee||new Date(y.time).getDate()>(x.dueTime?new Date(x.dueTime).getDate():31))continue
+    linkInstalment(db,x,y)
+    y.autoLoan=true
   }
 }
-function undoSolar(db,y){
+function undoInstalment(db,y){
   const x=db.items.find(i=>i.link===y.id&&i.beforeLink)
   if(!x)return
   x.type=x.beforeLink.type
   y.category=x.beforeLink.category
   y.edited=x.beforeLink.edited
-  delete y.autoSolar
+  delete y.autoLoan
   delete x.link
   delete x.beforeLink
-  delete db.solarPayee
+  delete db.loanPayee
 }
-if(typeof module!=='undefined')Object.assign(module.exports,{autoSolar,undoSolar})
+if(typeof module!=='undefined')Object.assign(module.exports,{matchInstalments,undoInstalment})
 
 if(typeof module!=="undefined")Object.assign(module.exports,{configure,cardsForProfile})
 

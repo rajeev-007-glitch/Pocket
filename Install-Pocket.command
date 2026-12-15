@@ -17,7 +17,9 @@ fi
 echo "Installing Pocket on $("$adb" -d shell getprop ro.product.model)"
 "$adb" -d install -r "$apk"
 "$adb" -d shell pm path in.pocket.ledger
-dest="/sdcard/Download/Pocket-Personal-$(date +%Y%m%d-%H%M%S).json"
-"$adb" -d push Personal.json "$dest"
+if [[ -n "${1:-}" ]]; then
+  dest="/sdcard/Download/Pocket-$(date +%Y%m%d-%H%M%S).json"
+  "$adb" -d push "$1" "$dest"
+  echo "In Pocket, open Backup & restore → Import Pocket JSON and select Downloads/${dest:t}."
+fi
 "$adb" -d shell am start -W -n in.pocket.ledger/.Main
-echo "In Pocket, open Backup & restore → Import Pocket JSON and select Downloads/${dest:t}."

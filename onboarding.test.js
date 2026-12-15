@@ -68,13 +68,17 @@ next();next();next();next()
 assert.equal(ui.setup.open,true)
 assert.match(ui.feedback.textContent,/Storage full/)
 console.log('In-place save and error feedback passed')
-if(fs.existsSync('Personal.json')){
-  const local={pocket:fs.readFileSync('Personal.json','utf8')}
+{
+  const {profile,setupPlan,setupLoan}=require('./fixtures')
+  const sample={profile,cards:{},rules:[],items:[]}
+  setupPlan(sample,new Date())
+  setupLoan(sample)
+  const local={pocket:JSON.stringify(sample)}
   ui=boot(local)
   ui.settings.onclick()
   next();next();next();next()
   assert.equal(ui.setup.open,false,ui.feedback.textContent)
   assert.equal(ui.cards.children.length,2)
   assert.equal(JSON.parse(local.pocket).rules.length,4)
-  console.log('Personal settings saved')
+  console.log('Sample profile saved')
 }

@@ -1,7 +1,10 @@
 const $=id=>document.getElementById(id)
 let db=JSON.parse(localStorage.pocket||'{"items":[],"rules":[]}')
 if(!db.profile&&localStorage.pocket){
-  db.profile={name:'Personal',primary:'Axis',pos:'Kotak',accounts:wallets.map((name,i)=>({name,fund:funds[name],...(i===4?{issue:20,due:10,bank:'Axis'}:i===5?{issue:24,due:14,bank:'SBI'}:{})}))}
+  // Recover legacy account labels from local records only.
+  const names=[...new Set([...db.rules,...db.items].flatMap(x=>[x.wallet,x.to]).filter(Boolean))]
+  if(!names.length)names.push('Main')
+  db.profile={name:'Personal',primary:names[0],pos:'',accounts:names.map(name=>({name,fund:'General'}))}
 }
 function loadAccounts(){
   configure(db.profile,db.rules)
@@ -30,7 +33,7 @@ function button(parent,label,fn){
 function render(){
   reconcile(db)
   schedule(db,new Date())
-  autoSolar(db)
+  matchInstalments(db)
   const snapshot=JSON.stringify(db)
   localStorage.pocket=snapshot
   if(window.Cloud)Cloud.snapshot(snapshot)
@@ -55,9 +58,9 @@ function render(){
   for(const k in groups)button('tabs',k+(['Review','Due'].includes(k)?' '+groups[k].length:''),()=>{tab=k;render()}).className=k===tab?'active':''
   $('list').replaceChildren()
   if(foreclosureReview(db,new Date())){
-    button('list','Solar · Review foreclosure after planned instalments',()=>{
-      if(confirm('Has the lender confirmed closure? This stops future solar reminders. Existing entries stay in Pocket.')){
-        db.rules=db.rules.filter(r=>r.id!=='solar')
+    button('list','Loan · Review foreclosure after planned instalments',()=>{
+      if(confirm('Has the lender confirmed closure? This stops future instalment reminders. Existing entries stay in Pocket.')){
+        db.rules=db.rules.filter(r=>!r.firstNumber)
         render()
       }
     })
@@ -66,15 +69,15 @@ function render(){
   for(const x of groups[tab].slice().sort((a,b)=>b.time-a.time)){
     const row=document.createElement('article'),left=document.createElement('div'),sub=document.createElement('small'),right=document.createElement('strong')
     left.textContent=x.name
-    sub.textContent=x.day?'Day '+x.day+' · '+(x.to?x.wallet+' → '+x.to:'Bill'):[x.monthOnly?"Dec 2026 · Paid":date(x.time),x.type,route(x),x.repaid&&"Reimbursement suggested",x.account&&'••'+x.account,x.category||'Uncategorised',x.sender].filter(Boolean).join(' · ')
-    if(x.id.startsWith('solar-')&&x.type!=='Ignored'){
-      sub.textContent+=x.type==='Expense'?' · Sent to Dad':' · Send to Dad'
-      if(solarMatches(db,x).length)sub.textContent+=' · Check possible match'
+    sub.textContent=x.day?'Day '+x.day+' · '+(x.to?x.wallet+' → '+x.to:'Bill'):[x.monthOnly?new Date(x.time).toLocaleDateString('en-IN',{month:'short',year:'numeric'})+' · Paid':date(x.time),x.type,route(x),x.repaid&&"Reimbursement suggested",x.account&&'••'+x.account,x.category||'Uncategorised',x.sender].filter(Boolean).join(' · ')
+    if(isInstalment(db,x)&&x.type!=='Ignored'){
+      sub.textContent+=x.type==='Expense'?' · Payment sent':' · Payment pending'
+      if(instalmentMatches(db,x).length)sub.textContent+=' · Check possible match'
     }
     if(x.filtered)sub.textContent+=' · Filtered SMS'
     if(x.matchReason)sub.textContent+=' · '+x.matchReason
-    if(x.autoSolar)sub.textContent+=' · Auto-linked'
-    if(x.id==='solar')sub.textContent+=' · Due day '+x.dueDay+' · Review after #'+(x.term||24)
+    if(x.autoLoan)sub.textContent+=' · Auto-linked'
+    if(x.firstNumber)sub.textContent+=' · Due day '+x.dueDay+' · Review after #'+(x.term||24)
     if(x.type==='Pending'&&x.dueTime){
       const late=iso(new Date())>iso(new Date(x.dueTime))
       sub.textContent+=(late?' · Overdue since ':' · Due ')+date(x.dueTime)
@@ -86,8 +89,8 @@ function render(){
 }
 function edit(x,rule=false){
   const pending=x?.type==='Pending'
-  const solar=x?.id.startsWith('solar-')
-  $('title').textContent=solar?'Solar · Payment to Dad':rule?'Monthly bill':pending?'Confirm payment':'Transaction'
+  const instalment=isInstalment(db,x)
+  $('title').textContent=instalment?'Instalment payment':rule?'Monthly bill':pending?'Confirm payment':'Transaction'
   $('merchant').value=x?.name||''
   $('amount').value=x?x.value/100:''
   $('dayLabel').hidden=!rule
@@ -156,25 +159,25 @@ function edit(x,rule=false){
       }
     })
   }
-  if(x?.autoSolar)button('actions','Undo match and forget recipient',()=>{undoSolar(db,x);done()})
-  if(x?.id==='solar'&&db.solarPayee)button('actions','Forget '+db.solarPayee,()=>{delete db.solarPayee;done()})
-  if(solar){
-    for(const y of solarMatches(db,x)){
-      button('actions','Link payment to Dad · '+y.name+' · '+money(y.value)+' · '+date(y.time)+' '+(y.wallet||''),()=>{
-        if(confirm('Was this the payment to Dad? Pocket will count it once.')){
+  if(x?.autoLoan)button('actions','Undo match and forget recipient',()=>{undoInstalment(db,x);done()})
+  if(x?.firstNumber&&db.loanPayee)button('actions','Forget '+db.loanPayee,()=>{delete db.loanPayee;done()})
+  if(instalment){
+    for(const y of instalmentMatches(db,x)){
+      button('actions','Link instalment payment · '+y.name+' · '+money(y.value)+' · '+date(y.time)+' '+(y.wallet||''),()=>{
+        if(confirm('Was this the instalment payment? Pocket will count it once.')){
           const remember=y.payee&&confirm('Remember '+y.payee+' on this device and automatically link unique '+money(x.value)+' payments through the due day? Cancel links only this payment.')
-          linkSolar(db,x,y,remember)
+          linkInstalment(db,x,y,remember)
           done()
         }
       })
     }
   }
-  button('actions',pending?(solar?'Sent to Dad · add manually':x.to?'Confirm transfer':'Paid · add expense'):'Save',null).type='submit'
+  button('actions',pending?(instalment?'Payment sent · add manually':x.to?'Confirm transfer':'Paid · add expense'):'Save',null).type='submit'
   button('actions','Cancel',()=>$('modal').close())
   if(rule&&x)button('actions','Stop future bills',()=>{db.rules=db.rules.filter(r=>r!==x);done()})
   if(pending){
     button('actions','Skip',()=>{x.type='Ignored';done()})
-    if(!solar)for(const y of db.items.filter(y=>y.type===(x.to?'Transfer':'Expense')&&(!x.to||(!y.incoming&&y.value===x.value&&y.wallet===x.wallet&&y.to===x.to))&&Math.abs(y.time-x.time)<31*86400000&&!db.items.some(z=>z.link===y.id)).sort((a,b)=>Math.abs(a.value-x.value)-Math.abs(b.value-x.value))){
+    if(!instalment)for(const y of db.items.filter(y=>y.type===(x.to?'Transfer':'Expense')&&(!x.to||(!y.incoming&&y.value===x.value&&y.wallet===x.wallet&&y.to===x.to))&&Math.abs(y.time-x.time)<31*86400000&&!db.items.some(z=>z.link===y.id)).sort((a,b)=>Math.abs(a.value-x.value)-Math.abs(b.value-x.value))){
       button('actions','Link · '+(x.to?route(y):y.name)+' '+money(y.value)+' · '+date(y.time),()=>{x.link=y.id;x.type='Ignored';done()})
     }
   }
@@ -206,7 +209,18 @@ $('scan').onclick=()=>{
     }else syncInbox()
     return
   }
-  ingest(db,['INR 450 spent at Swiggy Axis Amex card XX1234','INR 899 spent at Myntra Flipkart SBI Credit Card XX7777','INR 15000 debited Axis A/c XX1234 Ref 123456789099','INR 15000 credited SBI A/c XX5555 Ref 123456789099','INR 810 spent at Market Kotak POS card XX3210','INR 810 debited SBI A/c XX5555 Ref 123456789098','INR 810 credited Kotak A/c XX3210 Ref 123456789098','Rs 65,000 credited salary Axis A/c XX1234','INR 250 debited to Anil A/c XX1234','Rs 2000 debited Axis A/c XX1234 Ref 123456789012','Rs 2000 credited HDFC A/c XX5678 Ref 123456789012'].map((s,i)=>['demo'+i,Date.now()-(12-i)*60000,s,'Demo']))
+  ingest(db,[
+    'INR 450 spent at Swiggy card XX1234',
+    'INR 899 spent at Bookshop credit card XX7777',
+    'INR 375 debited A/c XX1234 Ref 123456789099',
+    'INR 375 credited A/c XX5555 Ref 123456789099',
+    'INR 810 spent at Market POS card XX3210',
+    'INR 240 spent at Cafe card XX5555',
+    'Rs 48,000 credited salary A/c XX1234',
+    'INR 250 debited to Bakery A/c XX1234',
+    'Rs 990 spent at Cinema card XX1234',
+    'Rs 350 spent at Stationery card XX1234'
+  ].map((s,i)=>['demo'+i,Date.now()-(12-i)*60000,s,'Demo']))
   render()
 }
 

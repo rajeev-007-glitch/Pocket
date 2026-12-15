@@ -87,7 +87,7 @@ function startProfile(){
     row.day=field(row,'Payment day',r.day||1,'number')
     row.from=field(row,'From','','select',true)
     row.to=field(row,'To','','select',true)
-    if(r.id==='solar'){
+    if(r.firstNumber){
       row.deadline=field(row,'Due day',r.dueDay,'number')
       row.term=field(row,'Review foreclosure after instalment',r.term||24,'number')
       row.term.max=600
