@@ -14,11 +14,11 @@ class Element{
   removeAttribute(key){delete this[key]}
   querySelectorAll(){return this.pages||=Array.from({length:4},()=>new Element())}
 }
-function boot(localStorage){
+function boot(localStorage,inbox){
   const nodes={}
   for(const m of fs.readFileSync(assets+'index.html','utf8').matchAll(/\bid=(\w+)/g))nodes[m[1]]=new Element()
   const ctx=vm.createContext({document:{documentElement:new Element(),getElementById:id=>nodes[id],createElement:()=>new Element()},
-    localStorage,location:{reload(){throw Error("Navigation blocked")}},window:{scrollTo(){}},confirm:()=>true,
+    localStorage,location:{reload(){throw Error("Navigation blocked")}},Inbox:inbox,window:{Inbox:inbox,scrollTo(){}},confirm:()=>true,
     Option:class{constructor(label,value){this.value=value}}})
   for(const file of ['ledger','app','profile'])vm.runInContext(fs.readFileSync(assets+file+'.js','utf8'),ctx)
   nodes.navigate=ctx.navigate
@@ -108,3 +108,11 @@ demo.navigate('overview')
 assert.equal(demo.search.value,'')
 assert.equal(demo.overview.hidden,false)
 console.log('Navigation, search, plans, cards and theme tests passed')
+const enabled=JSON.parse(storage.pocket)
+enabled.profile.sms=true
+const device={pocket:JSON.stringify(enabled)}
+for(const [result,expected] of [['disabled','SMS access off'],['restricted','Android blocked'],['error','Could not read'],['[0,[]]','No inbox SMS'],['[8,[]]','No INR amounts'],['[2,[["xx",12,"INR 123 credited","VM-UNKNOWN"]]]','1 unmatched senders']]){
+  const scan=boot(device,{recent:()=>result})
+  assert.ok(scan.status.textContent.includes(expected),scan.status.textContent)
+}
+console.log('SMS diagnostic messages passed')

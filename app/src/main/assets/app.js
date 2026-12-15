@@ -277,15 +277,26 @@ function syncInbox(){
   if(!db.profile)return
   let msg=window.Inbox?'SMS scanning off in settings':'Browser demo · sample alerts only'
   if(window.Inbox&&db.profile.sms!==false){
-    const raw=Inbox.recent()
-    msg='SMS access off · scan reads the last 30 days on this device.'
-    if(raw==='error')msg='Inbox unavailable'
-    else if(raw!=='disabled'){
-      const removed=ingest(db,JSON.parse(raw))
-      db.lastScan=Date.now()
-      const count=db.items.filter(x=>x.peer&&!x.incoming).length
-      msg='Scanned 30 days · '+count+' paired transfers in ledger'+(removed?' · '+removed+' earlier alerts moved to Ignored':'')
-    }
+    try{
+      const raw=Inbox.recent()
+      if(raw==='disabled')msg='SMS access off. Tap Scan SMS. If no prompt appears, check Settings → Apps → Pocket → Permissions → SMS.'
+      else if(raw==='restricted')msg='Android blocked inbox access. Check Pocket’s SMS permission.'
+      else if(raw==='error')msg='Could not read the SMS inbox. Try again after unlocking your phone.'
+      else{
+        const [count,rows]=JSON.parse(raw)
+        const stats={}
+        const removed=ingest(db,rows,stats)
+        db.lastScan=Date.now()
+        msg='Last 30 days · '+count+' SMS · '+rows.length+' with amounts · '+stats.added+' new'
+        if(!count)msg+=' · No inbox SMS visible to Pocket.'
+        else if(!rows.length)msg+=' · No INR amounts found outside verification messages.'
+        if(stats.skipped)msg+=' · '+stats.skipped+' previously processed'
+        if(stats.unknown)msg+=' · '+stats.unknown+' unmatched senders'
+        if(stats.unparsed)msg+=' · '+stats.unparsed+' filtered or unsupported'
+        if(removed)msg+=' · '+removed+' moved to Ignored'
+        if(!stats.added&&stats.unknown&&!stats.skipped)msg+='. Check bank names in profile settings.'
+      }
+    }catch(e){msg='Scan interrupted. Try again or check SMS permissions.'}
   }
   $('status').textContent=msg
   render()
@@ -295,7 +306,7 @@ $('scan').prepend(icon('scanIcon'))
 $('scan').onclick=()=>{
   if(window.Inbox){
     if(db.profile.sms===false)return alert('Enable SMS in profile settings first.')
-    if(Inbox.recent()==='disabled'){
+    if(!Inbox.permitted()){
       if(confirm('Allow Pocket to read your SMS inbox? It scans the last 30 days on opening and stores detected transactions locally.'))Inbox.enable()
     }else syncInbox()
     return

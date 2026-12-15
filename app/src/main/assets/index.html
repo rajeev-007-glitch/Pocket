@@ -99,10 +99,11 @@
 </details>
 
 <small id=progress></small>
+<datalist id=bankChoices></datalist>
 <form id=wizard>
 <fieldset><h3>Which accounts do you use?</h3>
 <label>Profile name<input id=profileName required maxlength=40 placeholder="Your name"></label>
-<p>Start with your salary or main account. Give each account a spending purpose.</p>
+<p>Type a bank name and choose a suggestion for SMS matching. Use + Bank account for each additional bank. You can also type a custom name for manual tracking.</p>
 <div id=banks></div><button id=addBank type=button>＋ Bank account</button></fieldset>
 <fieldset><h3>Any credit cards?</h3>
 <p>Enter statement and payment days. Repayments come from your main account.</p>
@@ -114,7 +115,7 @@
 <label>Salary and card payment account<select id=mainBank></select></label>
 <label>Debit card reimbursed from other accounts<select id=posBank></select></label>
 <label><input type=checkbox id=smsOpt> Scan recent SMS on this device</label>
-<p>Reads up to 30 days on opening with your permission. You can change this later.</p></fieldset>
+<p>Reads up to 30 days on opening with your permission. After saving, tap Scan SMS on Home to grant Android permission. You can change this later.</p></fieldset>
 <p id=feedback role=alert></p><header><button type=button id=backStep>Back</button><button type=submit class=active id=nextStep>Continue</button></header>
 </form></dialog>
 <script src=ledger.js></script><script src=app.js></script>

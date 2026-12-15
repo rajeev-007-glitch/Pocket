@@ -4,6 +4,11 @@ function parseAlert([id,time,body,sender]){
   const event=body.split(/(?:avl|available|bal(?:ance)?\b)/i)[0]
   let debit=/\b(debited|spent|paid|sent|withdrawn|transferred to)\b/i.test(event)
   let credit=/\b(credited|received|refunded)\b/i.test(event)
+  // Only accept abbreviated directions alongside an account and amount.
+  if(!credit&&!debit&&/\b(?:a\/?c|acct|account|card)\b/i.test(event)){
+    debit=/\bdr\b\.?\s*(?:by|for|INR|Rs|₹)|(?:INR|Rs\.?|₹)\s*[\d,.]+\s+dr\b/i.test(event)
+    credit=/\bcr\b\.?\s*(?:by|for|INR|Rs|₹)|(?:INR|Rs\.?|₹)\s*[\d,.]+\s+cr\b/i.test(event)
+  }
   // Some banks describe both sides of the same UPI payment.
   if(debit&&credit&&/\b(?:upi|imps|neft|beneficiary|vpa)\b/i.test(event)){
     if(/\b(?:debited|sent|paid)\b.*\bcredited\b/is.test(event))credit=false
@@ -13,7 +18,7 @@ function parseAlert([id,time,body,sender]){
   if(!amount || debit===credit)return
   const value=Math.round(Number(amount[1].replaceAll(',',''))*100)
   if(!Number.isSafeInteger(value)||value<=0)return
-  const account=event.match(/(?:a\/c|acct|account|card)\s*(?:no\.?)?\s*[:*-]?\s*[x*]*(\d{4,})/i)?.[1]?.slice(-4)
+  const account=event.match(/(?:\ba\/?c\b|a\/c|acct|account|card)\s*(?:no\.?)?\s*[:*-]?\s*[x*]*(\d{4,})/i)?.[1]?.slice(-4)
   const ref=reference(body)
   const channel=/\b(?:upi|imps|neft|rtgs|utr|rrn|fund transfer|transferred)\b/i.test(body)
   const nonTransfer=/\b(?:salary|cashback|refund(?:ed)?|interest|atm|pos|spent|withdrawn|purchase|dividend|pension|charges)\b/i.test(event)
@@ -24,19 +29,67 @@ function parseAlert([id,time,body,sender]){
   const payee=debit&&value===instalmentAmount ? event.match(/\bto\s+(?:vpa\s+)?([a-z0-9][a-z0-9._-]*@[a-z][a-z0-9]*)(?=\s|$|[,.](?:\s|$))/i)?.[1]?.toLowerCase():undefined
   return {id,time,value,channel,nonTransfer,name:payee||name,payee,account,ref,category:label,sender,...info,type:info.settled?'Transfer':debit?'Expense':'Income'}
 }
-// Sender headers are parsing hints, not proof of authenticity.
+// Bank names, profile aliases and exact sender headers. See docs/banks.md.
+// A sender header is a parsing hint, not proof of authenticity.
+const bankCatalog=[
+  ['State Bank of India','SBI|SBI Card|SBI Cards','SBI SBIINB SBIUPI SBIATM SBIPSG SBICRD SBICCP SBIUPA SBIBNK'],
+  ['Punjab National Bank','PNB','PNB PNBSMS'],
+  ['Bank of Baroda','BOB','BOB BOBBNK BOBTXN BARBSM'],
+  ['Bank of India','BOI','BOISML'],
+  ['Bank of Maharashtra','BOM','MAHABK'],
+  ['Canara Bank','Canara','CANBNK CNRBNK CANARA'],
+  ['Central Bank of India','CBI','CENTBK'],
+  ['Indian Bank','Indian','INDBNK INDBKS INDIAN'],
+  ['Indian Overseas Bank','IOB','IOBSMS'],
+  ['Punjab & Sind Bank','PSB|Punjab Sind Bank','PSBANK'],
+  ['UCO Bank','UCO','UCOBNK'],
+  ['Union Bank of India','Union Bank|UBI','UBISMS'],
+  ['Axis Bank','Axis','AXIS AXISBK AXISIN AXISMR AXISBN AXISCC'],
+  ['HDFC Bank','HDFC','HDFC HDFCBK HDFCBN HDFCCC'],
+  ['ICICI Bank','ICICI','ICICI ICICIB'],
+  ['Kotak Mahindra Bank','Kotak|Kotak Mahindra|Kotak 811','KOTAKB KOTAKM KOTAK'],
+  ['IDFC First Bank','IDFC|IDFC First','IDFCBK IDFCFB IDFCFBANK'],
+  ['IndusInd Bank','IndusInd','INDUSB INDUSA'],
+  ['Federal Bank','Federal','FEDBK FEDERA FEDERALBNK'],
+  ['YES Bank','Yes','YESBK YESBNK'],
+  ['IDBI Bank','IDBI','IDBI IDBIBK IDBIBNK'],
+  ['RBL Bank','RBL','RBLBNK'],
+  ['South Indian Bank','SIB','SIBANK'],
+  ['Karnataka Bank','Karnataka|KBL','KTKBNK KARNBK KARNATAKA'],
+  ['DBS Bank','DBS|DBS Bank India','DBSBNK'],
+  ['AU Small Finance Bank','AU Bank|AU SFB','AUBANK'],
+  ['Equitas Small Finance Bank','Equitas|Equitas Bank|Equitas SFB','EQUITAS EQUITB'],
+  ['Airtel Payments Bank','Airtel|Airtel Bank','AIRBNK'],
+  ['Jio Payments Bank','Jio|Jio Bank','JIOBKS JIOBK JIOPAY'],
+  ['India Post Payments Bank','IPPB','IPPBNK']
+]
+const bankNames=new Map(),bankSenders=new Map()
+function normalName(name){
+  return String(name||'').trim().toUpperCase().replace(/&/g,'AND').replace(/[^A-Z0-9]/g,'')
+}
+for(const [name,aliases,headers] of bankCatalog){
+  for(const alias of [name,...aliases.split('|')]){
+    for(const label of [alias,alias+' Bank',name+alias,alias+name]){
+      bankNames.set(normalName(label),name)
+    }
+  }
+  for(const header of headers.split(' ')){
+    if(bankSenders.has(header))throw Error('Duplicate bank header '+header)
+    bankSenders.set(header,name)
+  }
+}
 function bankHeader(sender,profile){
   const raw=String(sender||'').trim().toUpperCase()
   if(/-P$/.test(raw))return
   const code=raw.replace(/^[A-Z]{2}-/,'').replace(/-[STG]$/,'')
-  const known={AXISBK:'Axis',AXISIN:'Axis',AXISMR:'Axis',AXISBN:'Axis',AXISCC:'Axis',
-    HDFCBK:'HDFC',HDFCBN:'HDFC',HDFCCC:'HDFC',KOTAKB:'Kotak',KOTAKM:'Kotak',KOTAK:'Kotak',
-    SBIINB:'SBI',SBIUPI:'SBI',SBIATM:'SBI',SBIPSG:'SBI',SBICRD:'SBI',SBICCP:'SBI',SBIUPA:'SBI',SBIBNK:'SBI'}
-  const bank=Object.prototype.hasOwnProperty.call(known,code)?known[code]:code
   if(!/^[A-Z]{3,12}$/.test(code))return
-  const configured=profile.accounts.flatMap(a=>[a.name,a.bank]).filter(Boolean)
-  return configured.find(n=>n.toUpperCase().replace(/\s+BANK$/,'')===bank.toUpperCase())
+  const bank=bankSenders.get(code)
+  const configured=profile.accounts.filter(a=>!a.issue).map(a=>a.name)
+    .concat(profile.accounts.filter(a=>a.issue).map(a=>a.bank))
+  return configured.find(n=>bank?bankNames.get(normalName(n))===bank:
+    !bankNames.has(normalName(n))&&n.trim().toUpperCase().replace(/\s+BANK$/,'')===code)
 }
+if(typeof module!=='undefined')Object.assign(module.exports,{bankCatalog,bankHeader})
 function transactionText(body){
   // Keep completed transactions that end with a bank's reporting instructions.
   const event=body.split(/\b(?:not (?:you|u|done by you)|if (?:this |you )?(?:was not|did not|haven't|not|unauthori[sz]ed)|to (?:report|block)|report (?:fraud|unauthori[sz]ed))\b/i)[0]
@@ -81,20 +134,23 @@ function pairTransfers(db,protectedIds){
     }
   }
 }
-function ingest(db,rows){
+function ingest(db,rows,stats={}){
+  Object.assign(stats,{added:0,unknown:0,unparsed:0,skipped:0})
   const protectedIds=new Set(db.items.map(x=>x.link).filter(Boolean))
   const byId=new Map(db.items.map(x=>[x.id,x]))
   let filtered=0
   for(const row of rows){
-    if(db.restoredThrough && row[1]<=db.restoredThrough)continue
+    if(db.restoredThrough && row[1]<=db.restoredThrough){stats.skipped++;continue}
     const id=db.restoredThrough?'sms-'+row[1]+'-'+row[0]:row[0]
     const old=byId.get(id)
     if(old&&(old.edited||old.peer||old.type==='Ignored'||old.link||old.paymentConfirmed||
-      protectedIds.has(id)||old.time!==row[1]||old.parser===3))continue
+      protectedIds.has(id)||old.time!==row[1]||old.parser===3)){stats.skipped++;continue}
     const strict=!!db.profile&&!(row[3]==='Demo'&&/^demo[0-9]+$/.test(id))
     const bank=strict?bankHeader(row[3],db.profile):null
     const x=(!strict||bank)?parseAlert(row):null
     if(!x){
+      if(strict&&!bank)stats.unknown++
+      else stats.unparsed++
       if(old){
         old.type='Ignored'
         old.filtered=true
@@ -107,9 +163,10 @@ function ingest(db,rows){
       x.wallet=bank
       x.fund=x.pos?'':funds[bank]
     }
-    if(old){Object.assign(old,x);continue}
+    if(old){Object.assign(old,x);stats.skipped++;continue}
     if(x.ref&&x.account&&db.items.some(y=>y.ref===x.ref&&y.account===x.account&&
-        y.wallet===x.wallet&&y.value===x.value&&(y.original||y.type)===x.type&&Math.abs(y.time-x.time)<86400000))continue
+        y.wallet===x.wallet&&y.value===x.value&&(y.original||y.type)===x.type&&Math.abs(y.time-x.time)<86400000)){stats.skipped++;continue}
+    stats.added++
     byId.set(id,x)
     db.items.push(x)
   }
@@ -133,7 +190,7 @@ function schedule(db,now){
   }
 }
 function total(items,type){return items.filter(x=>x.type===type).reduce((s,x)=>s+x.value,0)}
-if(typeof module!=='undefined')module.exports={ingest,schedule,total,month}
+if(typeof module!=='undefined')Object.assign(module.exports,{ingest,schedule,total,month})
 
 let wallets=[]
 let funds={}
@@ -151,15 +208,17 @@ function cardsForProfile(){
 function primary(){return activeProfile?.primary}
 function identify(body,sender='',debit){
   const source=String(sender)+' '+body
-  let bank=/axis/i.test(sender)?'Axis':/hdfc/i.test(sender)?'HDFC':/kotak|kotakb|kotakm/i.test(sender)?'Kotak':/sbi/i.test(sender)?'SBI':
-    ['Axis','SBI','HDFC','Kotak'].find(w=>body.toLowerCase().includes(w.toLowerCase()))
+  const header=activeProfile&&bankHeader(sender,activeProfile)
+  const bank=header
   const card=/sbicrd|credit card|\bcc\b|amex|mastercard credit|visa credit/i.test(source)
   const settlement=/bill payment|payment (?:of .*? )?received|payment towards|card payment|credit card bill/i.test(body)&&card
   if(activeProfile){
     const banks=activeProfile.accounts.filter(a=>!a.issue)
     const has=n=>n&&source.toLowerCase().includes(n.toLowerCase())
     const account=banks.find(a=>a.name===bank)||banks.find(a=>has(a.name))
-    const options=activeProfile.accounts.filter(a=>a.issue&&(has(a.name)||has(a.bank)))
+    const issuer=bankNames.get(normalName(header))
+    const options=activeProfile.accounts.filter(a=>a.issue&&(has(a.name)||has(a.bank)||
+      (issuer&&bankNames.get(normalName(a.bank))===issuer)))
     const inBody=options.filter(a=>body.toLowerCase().includes(a.bank.toLowerCase()))
     const exact=options.filter(a=>has(a.name))
     const chosen=exact.length===1?exact[0]:inBody.length===1?inBody[0]:options.length===1?options[0]:null

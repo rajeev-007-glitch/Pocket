@@ -26,6 +26,9 @@ if(typeof module!=='undefined')module.exports={validateBackup,renameAccounts}
 else startProfile()
 
 function startProfile(){
+  for(const [name,aliases] of bankCatalog){
+    $('bankChoices').append(new Option(aliases.split('|')[0],name))
+  }
   let p=db.profile
   const form=$('wizard'),modal=$('setup')
   let step=0
@@ -57,9 +60,11 @@ function startProfile(){
   function account(a={},card=false){
     const row=group(card?'credit':'banks',a)
     row.titleField=field(row,card?'Card name':'Bank name',a.name)
+    if(!card)row.titleField.setAttribute('list','bankChoices')
     row.purpose=field(row,'Default purpose',a.fund||'General')
     if(card){
       row.bank=field(row,'Issuer',a.bank)
+      row.bank.setAttribute('list','bankChoices')
       const pair=document.createElement('div')
       pair.className='pair';row.append(pair)
       row.issue=field(pair,'Statement day',a.issue,'number')

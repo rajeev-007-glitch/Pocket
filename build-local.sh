@@ -7,13 +7,19 @@ sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-37.0/android.jar"
 out="$PWD/app/build/local"
+version=0.6.0-beta.1
+code=8
+if [[ "${1:-}" == "--diagnostic" ]]; then
+  out="$PWD/app/build/diagnostic"
+  version=0.6.0-diagnostic
+fi
 mkdir -p "$out"
 work=$(mktemp -d "$out/tmp.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 main=app/src/main
 sed -e '/android.permission.INTERNET/d' -e 's/<manifest /<manifest package="in.pocket.ledger" /' "$main/AndroidManifest.xml" > "$work/AndroidManifest.xml"
 "$tools/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
-"$tools/aapt2" link "$work/resources.zip" -I "$platform" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 5 --version-name 0.5-local -A "$main/assets" -o "$work/base.apk"
+"$tools/aapt2" link "$work/resources.zip" -I "$platform" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code "$code" --version-name "$version" -A "$main/assets" -o "$work/base.apk"
 mkdir "$work/classes"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$work/classes" "$main/java/in/pocket/ledger/Main.java" app/src/local/java/in/pocket/ledger/Cloud.java
 jar cf "$work/classes.jar" -C "$work/classes" .

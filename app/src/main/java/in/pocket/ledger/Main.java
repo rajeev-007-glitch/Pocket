@@ -79,6 +79,9 @@ public class Main extends Activity {
         @JavascriptInterface public void enable(){
             runOnUiThread(()->requestPermissions(new String[]{permission},1));
         }
+        @JavascriptInterface public boolean permitted(){
+            return checkSelfPermission(permission)==0;
+        }
         @JavascriptInterface public String recent(){
             if(checkSelfPermission(permission)!=0) return "disabled";
             JSONArray rows=new JSONArray();
@@ -89,10 +92,11 @@ public class Main extends Activity {
                 while(c.moveToNext()){
                     String body=c.getString(2);
                     if(body==null || body.matches("(?is).*\\b(otp|verification code|one.time password)\\b.*")) continue;
-                    if(body.matches("(?is).*(rs|inr|₹).*"))
+                    if(body.matches("(?is).*(?:rs\\.?|inr|₹)\\s*[0-9].*"))
                         rows.put(new JSONArray().put(c.getString(0)).put(c.getLong(1)).put(body).put(c.getString(3)));
                 }
-                return rows.toString();
+                return new JSONArray().put(c.getCount()).put(rows).toString();
+            }catch(SecurityException denied){return "restricted";
             }catch(RuntimeException ex){return "error";}
         }
     }

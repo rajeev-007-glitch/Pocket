@@ -4,15 +4,15 @@
 
 **An offline Android expense tracker for Indian bank alerts.** Start with manual entries or let Pocket pick up recent INR payments from SMS. Edit categories when you have time and keep transfers between your own accounts out of spending totals.
 
-[**Download the Android beta**](https://github.com/rajeev-007-glitch/Pocket/releases/download/v0.5.0-beta.1/Pocket-0.5.0-beta.1.apk) · [Release notes](releases/v0.5.0-beta.1/NOTES.md) · [Report an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new)
+[**Download the Android beta**](https://github.com/rajeev-007-glitch/Pocket/releases/download/v0.6.0-beta.1/Pocket-0.6.0-beta.1.apk) · [Release notes](releases/v0.6.0-beta.1/NOTES.md) · [Report an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new)
 
 | Android | Version in Settings | SMS access | Internet access | Backup |
 | --- | --- | --- | --- | --- |
-| 8.0+ | 0.5-local · build 5 | Optional | None in this APK | Manual JSON |
+| 8.0+ | 0.6.0-beta.1 · build 8 | Optional | None in this APK | Manual JSON |
 
 ## First run
 
-1. Download **Pocket-0.5.0-beta.1.apk** on your Android phone. On the [Releases page](https://github.com/rajeev-007-glitch/Pocket/releases), choose the APK under **Assets**. The source archives are for developers.
+1. Download **Pocket-0.6.0-beta.1.apk** on your Android phone. On the [Releases page](https://github.com/rajeev-007-glitch/Pocket/releases), choose the APK under **Assets**. The source archives are for developers.
 2. Open the APK from **Files → Downloads**. If Android asks, allow this browser or file manager to install the app only if you trust the source. You can turn that permission off again after installation.
 3. Open **Pocket**. No login, Google account, bank password, card number or OTP is required.
 
@@ -35,7 +35,7 @@ Already have a Pocket backup? Choose **Backup & restore → Import Pocket JSON**
 2. On **Home**, tap **Scan SMS**, confirm the explanation and grant Android's SMS permission if available. Checking the box alone does not grant permission.
 3. Check **Activity → To review** for missing categories and **Ignored** for filtered entries. Compare the first few imports against your bank history.
 
-Pocket scans up to **30 days** when it opens, resumes or you scan manually. There is no background receiver in this build. It recognises a limited set of English INR alerts, including common Axis, HDFC, Kotak and SBI sender formats. A valid alert may still be missed. If Android restricts SMS permission, manual entry still works.
+Pocket scans up to **30 days** when it opens, resumes or you scan manually. There is no background receiver in this build. It recognises selected English INR alerts from [30 Indian banks](docs/banks.md), including Punjab National Bank. Choose a suggested bank name in settings to help match your SMS sender. A valid alert may still be missed. If Android restricts SMS permission, manual entry still works.
 
 ## Find your way around
 

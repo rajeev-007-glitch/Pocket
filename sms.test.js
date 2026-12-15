@@ -50,3 +50,78 @@ const dual=ledger()
 ingest(dual,[['7',123,'A/c XX4567 debited by Rs 500 and beneficiary credited. UPI Ref 999999999999','AX-ELM-S']])
 assert.equal(total(dual.items,'Expense'),50000)
 console.log('Dual-sided SMS passed')
+const diagnostic=ledger(),stats={}
+const scanRows=[debit,credit,['25',9,'INR 450 paid','ZZ-NOTBANK'],['26',10,'INR 500 pending','AX-BIRCH']]
+ingest(diagnostic,scanRows,stats)
+assert.deepEqual(stats,{added:2,skipped:0,unknown:1,unparsed:1})
+ingest(diagnostic,scanRows,stats)
+assert.deepEqual(stats,{added:0,skipped:2,unknown:1,unparsed:1})
+console.log('Scan counts passed')
+
+// Fictional messages covering PNB sender headers and profile spellings.
+for(const name of ['PNB','Punjab National Bank','PNB ( Punjab National Bank )','punjab national bank (PNB)']){
+  const p={primary:name,accounts:[{name,fund:'Daily'},{name:'Elm',fund:'Books'}]}
+  configure(p)
+  const book={profile:p,items:[],rules:[]}
+  const messages=[
+    ['101',1000,'A/c XX1234 debited INR 135.75 thru UPI:123456789010. Fwd this SMS to block UPI.','VM-PNBSMS'],
+    ['102',2000,'Ac XXXXXXX5678 Credited with Rs. 1,200.00 thru NEFT from Example. Aval Bal 3456.78 CR-PNB','AD-PNBSMS-T'],
+    ['103',3000,'INR 400 debited A/c XX1234 UPI Ref 123456789011','AX-PNBSMS-S'],
+    ['104',4000,'INR 400 credited A/c XX7777 UPI Ref 123456789011','AX-ELM'],
+    ['105',5000,'INR 700 credited','VM-PNBSMS-P'],
+    ['106',6000,'INR 800 credited PNB','VM-PNBXYZ'],
+    ['107',7000,'Rs 950 will be credited','VM-PNBSMS']
+  ]
+  ingest(book,messages)
+  ingest(book,messages)
+  assert.equal(book.items.length,4)
+  assert.equal(book.items[0].wallet,name)
+  assert.equal(book.items[1].account,'5678')
+  assert.equal(total(book.items,'Expense'),13575)
+  assert.equal(total(book.items,'Income'),120000)
+  assert.equal(book.items[2].to,'Elm')
+}
+configure(profile)
+const unrelated=ledger()
+ingest(unrelated,[['abc',1,'Rs 700 credited','VM-PNBSMS']])
+assert.equal(unrelated.items.length,0)
+console.log('PNB sender aliases, amounts, transfers and rescan passed')
+
+const {bankCatalog,bankHeader}=require('./app/src/main/assets/ledger')
+assert.equal(bankCatalog.length,30)
+let headersChecked=0
+for(const [name,aliases,headers] of bankCatalog){
+  const bankProfile={primary:name,accounts:[{name,fund:'Example'}]}
+  configure(bankProfile)
+  for(const code of headers.split(' ')){
+    for(const alias of [name,...aliases.split('|')]){
+      const p={accounts:[{name:alias}]}
+      assert.equal(bankHeader('VM-'+code+'-S',p),alias)
+      assert.equal(bankHeader('AD-'+code+'-P',p),undefined)
+    }
+    const book={profile:bankProfile,items:[],rules:[]}
+    const batch=[
+      ['d',100,'A/c XX1234 debited Rs. 225.50 at Cafe. Avl Bal Rs 888','AD-'+code+'-T'],
+      ['c',200,'INR 900 credited to A/c XX1234 via NEFT','VM-'+code+'-S'],
+      ['p',300,'Rs 900 credited to account','VK-'+code+'-P'],
+      ['o',400,'OTP for INR 200 paid','VK-'+code],
+      ['r',500,'Rs 400 credited reward. Click to claim','VK-'+code],
+      ['b',600,'A/c XX1234 Avl Bal Rs 750 CR','VK-'+code],
+      ['1',700,'A/c XX1234 Dr. by INR 10','AD-'+code],
+      ['2',800,'Account XX1234 Rs. 20 Cr.','AD-'+code]
+    ]
+    ingest(book,batch);ingest(book,batch)
+    assert.equal(book.items.length,4,code)
+    assert.equal(total(book.items,'Expense'),23550)
+    assert.equal(total(book.items,'Income'),92000)
+    assert.ok(book.items.every(x=>x.wallet===name))
+    headersChecked++
+  }
+}
+const both={accounts:[{name:'IndusInd'},{name:'Indian Bank'},{name:'BOI'},{name:'SBI'}]}
+assert.equal(bankHeader('AX-INDBNK-S',both),'Indian Bank')
+assert.equal(bankHeader('VM-INDUSB',both),'IndusInd')
+assert.equal(bankHeader('AD-BOISML',both),'BOI')
+assert.equal(bankHeader('AX-SBIINB',both),'SBI')
+assert.equal(bankHeader('AX-UNKNOWN',both),undefined)
+console.log(bankCatalog.length+' bank profiles and '+headersChecked+' sender codes passed')
