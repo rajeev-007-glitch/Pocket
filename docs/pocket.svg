@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 480" width="1080" height="480" role="img" aria-labelledby="title desc">
+<title id="title">Pocket · Android expense tracker</title>
+<desc id="desc">Illustrated sample dashboard with ₹8,450 spent and a transfer between fictional bank accounts excluded from spending.</desc>
+<defs>
+  <linearGradient id="bg" x2="1" y2=".6"><stop stop-color="#092f30"/><stop offset="1" stop-color="#136653"/></linearGradient>
+  <linearGradient id="panel" x2="1" y2="1"><stop stop-color="#113e38"/><stop offset="1" stop-color="#328d76"/></linearGradient>
+  <linearGradient id="wave" x2=".5" y2="1"><stop stop-color="#bbffbc" stop-opacity=".6"/><stop offset="1" stop-color="#80e4d4" stop-opacity="0"/></linearGradient>
+  <clipPath id="clip"><rect x="597" y="54" width="410" height="201" rx="29"/></clipPath>
+</defs>
+<rect width="1080" height="480" rx="32" fill="url(#bg)"/>
+<g fill="url(#wave)" stroke="#beffdb" stroke-opacity=".28">
+<path d="M390 480C685 404 426 90 840 0H1048Q1080 0 1080 32V448Q1080 480 1048 480Z"/>
+<path d="M48 480C270 349 368 535 522 316S842 124 1080 90V448Q1080 480 1048 480Z"/>
+</g>
+<g font-family="Arial, sans-serif" fill="white">
+<rect x="56" y="58" width="68" height="68" rx="22" fill="#deffba"/>
+<circle cx="90" cy="83" r="14" fill="#277764"/>
+<path d="M68 81L90 92L112 81V98Q112 108 90 116Q68 108 68 98Z" fill="#083833" stroke="#deffba" stroke-width="3"/>
+<text x="144" y="111" font-size="56" font-weight="700" letter-spacing="-2">Pocket</text>
+<text x="56" y="213" font-size="43" font-weight="700" letter-spacing="-1">Bank alerts in.</text>
+<text x="56" y="265" font-size="43" font-weight="700" letter-spacing="-1" fill="#d6ffb4">Spending sorted.</text>
+<text x="58" y="325" font-size="22" fill="#d7eee6">Track expenses, transfers and bills</text>
+<text x="58" y="357" font-size="22" fill="#d7eee6">on your Android phone.</text>
+<text x="58" y="421" font-weight="bold" font-size="15" letter-spacing="2.2" fill="#d6ffb4">ANDROID 8+   /   INR   /   OFFLINE BETA</text>
+<rect x="577" y="32" width="450" height="416" rx="44" fill="#f4faf6"/>
+<g clip-path="url(#clip)">
+<rect x="597" y="54" width="410" height="201" fill="url(#panel)"/>
+<path d="M702 255Q848 219 873 138T1020 34V260Z" fill="url(#wave)"/>
+<path d="M606 250Q880 255 1027 90V260Z" fill="url(#wave)"/>
+</g>
+<text x="622" y="91" font-size="17" fill="#cff2e6">Total spent</text>
+<text x="622" y="143" font-size="44" font-weight="bold">₹8,450</text>
+<rect x="614" y="163" width="376" height="75" rx="20" fill="#092c30" fill-opacity=".45" stroke="#ffffff" stroke-opacity=".32"/>
+<path d="M802 178V221" stroke="#fff" stroke-opacity=".3"/>
+<g font-size="15" fill="#d3f5e6"><text x="634" y="190">Income</text><text x="822" y="190">Net change</text></g>
+<g font-size="21" font-weight="bold"><text x="634" y="217">₹32,000</text><text x="822" y="217">₹23,550</text></g>
+<g fill="#143e36" font-size="18" font-weight="bold">
+<text x="608" y="291">Recent activity</text>
+<text x="666" y="336">Corner café</text><text x="988" y="336" text-anchor="end">−₹180</text>
+<text x="666" y="398">Birch → Elm</text><text x="988" y="398" text-anchor="end">₹375</text>
+</g>
+<g font-size="14" fill="#47645f"><text x="666" y="357">Food</text><text x="666" y="419">Transfer</text></g>
+<circle cx="629" cy="339" r="21" fill="#ffe5d4"/><path d="M621 347L637 331M624 331H637V344" fill="none" stroke="#923e25" stroke-width="2.5"/>
+<circle cx="629" cy="401" r="21" fill="#e9e3ff"/><path d="M618 396H639L634 391M640 406H619L624 411" fill="none" stroke="#674fa6" stroke-width="2.5"/>
+</g></svg>

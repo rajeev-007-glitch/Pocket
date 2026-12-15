@@ -1,35 +1,103 @@
 # Pocket
 
-An Android expense tracker for INR bank alerts, transfers, card statements and recurring payments. Start with the standalone local build below.
+![Pocket for Android. Illustrated dashboard showing sample expenses, income and an internal transfer.](docs/pocket.svg)
 
-Open app/src/main/assets/index.html in a browser. A fresh installation starts with a four-step setup. Select Settings to change accounts, card cycles, the primary account, reimbursement preferences, recurring items and SMS access. Existing prototype data migrates to Personal. Each installation has one active ledger.
+**An offline Android expense tracker for Indian bank alerts.** Start with manual entries or let Pocket pick up recent INR payments from SMS. Edit categories when you have time and keep transfers between your own accounts out of spending totals.
 
-For a previously exported configuration, open Backup & restore and choose Import Pocket JSON. Select your own backup file. Keep this file private and outside the APK. Import replaces local data after confirmation. Browser JSON exports are unencrypted.
+[**Download the Android beta**](https://github.com/rajeev-007-glitch/Pocket/releases/download/v0.5.0-beta.1/Pocket-0.5.0-beta.1.apk) · [Release notes](releases/v0.5.0-beta.1/NOTES.md) · [Report an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new)
 
-Choose Try sample alerts to exercise SMS parsing. Demo entries persist in browser local storage where supported. Choose Monthly bill and use today's day number to try Due. Choose an existing expense to settle a bill without adding a second charge. Due includes earlier months. Stopping a schedule leaves already generated entries intact.
+| Android | Version in Settings | SMS access | Internet access | Backup |
+| --- | --- | --- | --- | --- |
+| 8.0+ | 0.5-local · build 5 | Optional | None in this APK | Manual JSON |
 
-Run `node test.js && node sms.test.js && node onboarding.test.js` for local tests. To build with JDK 17, Android SDK 35 and Gradle 8.9 installed, set ANDROID_HOME and run `gradle :app:assembleDebug` from this folder. The IDE-generated wrapper uses Gradle 9.6 and has not been verified with this plugin. The debug APK should appear under app/build/outputs/apk/debug/. SMS access depends on installer and runtime permission.
+## First run
 
-Android scans on launch, resume and manual refresh. Network permission is used for opt-in Google backups. The app stores parsed entries, sender, account suffix and reference in WebView local storage. Clearing app data loses entries and edits. There is no separate app-level encryption. The inbox query runs synchronously and may pause the UI. No background receiver.
+1. Download **Pocket-0.5.0-beta.1.apk** on your Android phone. On the [Releases page](https://github.com/rajeev-007-glitch/Pocket/releases), choose the APK under **Assets**. The source archives are for developers.
+2. Open the APK from **Files → Downloads**. If Android asks, allow this browser or file manager to install the app only if you trust the source. You can turn that permission off again after installation.
+3. Open **Pocket**. No login, Google account, bank password, card number or OTP is required.
 
-Treat totals as estimates. English INR heuristics can miss alerts, import unrelated messages, mistake refunds for income or count multiple alerts for one purchase. Matched transfers appear once. Mark unmatched legs Transfer manually. Review lists uncategorised expenses and income. Ignored includes skipped and matched bill placeholders. If a bank alert arrives after manual payment confirmation, mark the duplicate Ignored. Check real bank formats with redacted fixtures before relying on totals.
+> **Fastest way to try Pocket:** Enter a profile name, one bank name and a purpose such as General. Tap **Continue** through the optional card and recurring payment screens. Leave SMS off, tap **Save profile**, then use **+** to record a sample expense.
 
-## Android Drive setup
+### Your four setup screens
 
-1. Enable the Google Drive API for your Google Cloud project, configure the consent screen and add test users if in testing. Register an Android OAuth client for in.pocket.ledger and each signing certificate SHA-1. Get fingerprints with gradle :app:signingReport. No client secret belongs in this project.
-2. Test on a Google Play services device. Open Settings → Backup & restore → Connect & back up daily. Confirm the account and consent. Check the reported last successful upload before relying on backup.
-3. Each successful upload creates a separate JSON file in appDataFolder with the drive.appdata scope. Only the newest file is offered for restore. Old copies remain and consume storage. Stopping backups cancels scheduled work without deleting remote copies or revoking Google consent. The worker uses the most recent local snapshot, including profile, rules, transactions, parsed payment identifiers and card statements. It does not scan SMS or upload inbox text. Android controls timing and requires connectivity.
-4. Test Restore from Drive using a disposable second installation signed for the same project. Inspect the profile name and record count before confirming replacement. Restore disables SMS and daily backups. Re-enable each separately. The last successful inbox scan is the cutoff for restored SMS imports. Check entries at the cutoff manually.
-5. Use synthetic data to test cancellation, denied permissions, offline retry, account switching, reauthorization and device migration before using personal records. The browser cannot exercise Google Play services. Run node onboarding.test.js for a simulated form smoke test.
+| Step | What to enter | What you can skip |
+| --- | --- | --- |
+| **1 · Accounts** | Give your profile a name. Add at least one bank, with a distinct name and a default spending purpose. For SMS matching, use the bank name as it appears in alerts. | Additional accounts. You can add them later in Settings. |
+| **2 · Credit cards** | For each card, enter a name, issuer, statement day and due day. Use day numbers from 1 to 31. | The entire step. Tap **Continue** if you have no cards. |
+| **3 · Monthly items** | Add the amount, payment day and source. For a bill, leave **To** set to **Expense**. For an allocation, choose another account in **To**. | The entire step. You can add items from **Plans** later. |
+| **4 · Preferences** | Choose the main account for salary and card payments. Tap **Save profile** to open Home. | Leave the reimbursed debit card at **None** unless you pay with one account and regularly transfer money back to it. SMS is optional. |
 
-## Monthly plan and credit cards
+Already have a Pocket backup? Choose **Backup & restore → Import Pocket JSON** on the welcome screen. Confirm the profile and entry count before replacing local data. Importing turns SMS scanning off.
 
-Configure recurring transfers between your accounts under Monthly. Link an imported bank transfer to a pending allocation in Due. Pocket does not move money.
+### Enable automatic tracking
 
-Tap a card to enter the latest statement date, full statement amount and due date. Update every month. The current estimate uses the statement balance plus later purchases minus confirmed repayments. Confirm just one alert per payment. Explicit manual primary-account-to-card transfers count immediately. The statement day is included in the starting balance. Missed alerts, refunds, fees, same-day activity and duplicate confirmations can affect estimates. Check the issuer statement for actual dues. No notifications or automatic payments are configured.
+1. In step 4, select **Scan recent SMS on this device** and save. To do this later, tap your profile name in the top right and continue to step 4.
+2. On **Home**, tap **Scan SMS**, confirm the explanation and grant Android's SMS permission if available. Checking the box alone does not grant permission.
+3. Check **Activity → To review** for missing categories and **Ignored** for filtered entries. Compare the first few imports against your bank history.
 
-## Standalone local APK for macOS
+Pocket scans up to **30 days** when it opens, resumes or you scan manually. There is no background receiver in this build. It recognises a limited set of English INR alerts, including common Axis, HDFC, Kotak and SBI sender formats. A valid alert may still be missed. If Android restricts SMS permission, manual entry still works.
 
-Run `./build-local.sh` with Android Studio, SDK platform android-37.0 and build-tools 36.0.0. The signed APK is at app/build/local/Pocket-local.apk. This build uses the local file bridge and omits the network permission and Drive dependencies. Keep .local-signing/debug.jks private and available to sign updates. Export a backup before changing signing keys or uninstalling. Importing a profile disables SMS until you enable it in Settings and choose Scan SMS.
+## Find your way around
 
-The installer only copies a profile if you explicitly pass a backup path as its first argument. Keep all real backups outside version control. Use fictional data for examples, test fixtures and screenshots.
+| Home | Activity | Plans | Cards |
+| --- | --- | --- | --- |
+| Change months, see spending by purpose and scan SMS. | Search by merchant, account, category or amount. Tap an entry to edit it. | Check **Due**, link existing payments or edit **Recurring** rules. | Enter the latest statement balance and dates, then confirm repayments. |
+
+Tap **+** from any screen for a new entry. Tap the sun or moon to change theme. Slide across the bottom tabs or tap a destination.
+
+### How Pocket counts money
+
+```mermaid
+flowchart LR
+  A[Bank alert] --> B{What happened?}
+  B -->|Purchase| C[Expense]
+  B -->|Salary| D[Income]
+  B -->|Matched movement between accounts| E[Transfer]
+  C --> F[Monthly spending]
+  E --> G[Excluded from spending and income]
+```
+
+- **Transfers.** Matching references take priority. When a reference is missing, a unique pair across different configured accounts can match within two minutes if there is a transfer signal or a matching allocation. Tap an unmatched entry to check pairing suggestions.
+- **Recurring bills.** A scheduled item waits for confirmation. If SMS already captured the payment, link it in **Plans → Due** to avoid a second expense. Stopping a rule leaves earlier items intact. Pocket never initiates a payment.
+- **Cards.** A purchase counts when charged. Update the statement each month. The balance estimate adds purchases after the statement day and subtracts confirmed repayments. Confirm only one alert if both banks report the same payment. Check actual dues with the card issuer.
+
+## Privacy and backups
+
+The local APK requests only SMS access. It stores your profile, rules, parsed entries and payment identifiers on the device. It does not include Google Drive, a cloud account or separate app-level encryption.
+
+**Before uninstalling or clearing app storage**, go to **Settings → Backup & restore → Export JSON**. Keep the file private. JSON exports are unencrypted. Share only the APK with friends.
+
+## Help test the beta
+
+- [ ] Save a profile, restart Pocket and confirm your entries remain.
+- [ ] Try the top buttons near the camera cutout and switch themes.
+- [ ] Add a bill, link a payment and check it counts once.
+- [ ] If using SMS, check transfers, promotional messages, refunds and duplicate alerts.
+
+[Open an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new) with your phone model, Android version, steps, expected result and actual result. **Use fictional examples.** Never post real SMS, account details, UPI IDs, transaction references, OTPs, backups or unredacted screenshots.
+
+<details>
+<summary><strong>Build, test and copy the APK from macOS</strong></summary>
+
+The standalone build uses Android Studio's bundled Java runtime, SDK platform android-37.0 and build-tools 36.0.0. Run from the project root with Node.js installed.
+
+```sh
+node test.js && node sms.test.js && node onboarding.test.js && node glass.test.js
+./build-local.sh
+```
+
+The output is `app/build/local/Pocket-local.apk`. Keep the generated debug signing key private. Installing updates over existing data requires the same certificate. A fresh checkout creates a different local key.
+
+| Command | Result |
+| --- | --- |
+| `./Copy-Pocket.command` | Copies the build to **Internal storage → Download → Pocket-local.apk** and verifies its SHA-256 digest. No installation. |
+| `./Update-Pocket.command` | Installs on a connected Vivo, opens Pocket and runs the copy step. |
+| `./Install-Pocket.command` | Installs on a connected Vivo. A backup is copied only if supplied explicitly as an argument. |
+
+Connect one unlocked Android phone with USB debugging enabled and authorise the Mac. If the Downloads shortcut is stale, browse **Internal storage → Download** directly.
+
+For a browser preview, open `app/src/main/assets/index.html`, complete setup and select **Try sample alerts**. Sample data persists in browser storage. The browser cannot read Android SMS.
+
+The separate [experimental Drive integration](docs/drive.md) requires Google OAuth setup and device testing. It is excluded from the downloadable beta.
+
+</details>

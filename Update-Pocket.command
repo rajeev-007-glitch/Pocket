@@ -9,3 +9,4 @@ if [[ "$("$adb" -d shell getprop ro.product.manufacturer | tr -d '\r' | tr '[:up
 fi
 "$adb" -d install -r app/build/local/Pocket-local.apk
 "$adb" -d shell am start -W -n in.pocket.ledger/.Main
+./Copy-Pocket.command
