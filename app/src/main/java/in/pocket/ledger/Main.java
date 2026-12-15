@@ -2,6 +2,12 @@ package in.pocket.ledger;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.FrameLayout;
+import android.graphics.Insets;
+import android.graphics.Color;
 import android.webkit.*;
 import android.database.Cursor;
 import android.provider.Telephony.Sms;
@@ -10,15 +16,26 @@ import org.json.*;
 public class Main extends Activity {
     private Cloud cloud;
     private WebView view;
+    private FrameLayout safeArea;
     private final String permission = android.Manifest.permission.READ_SMS;
     public void onCreate(Bundle state) {
         super.onCreate(state);
         view = new WebView(this);
-        view.setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
-                i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());
-            return i.consumeSystemWindowInsets();
-        });
+        // WebView draws fixed elements relative to its viewport. Resize the
+        // viewport itself so both hit testing and painting stay inside the bars.
+        safeArea = new FrameLayout(this);
+        safeArea.setBackgroundColor(Color.rgb(243,246,244));
+        safeArea.addView(view,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
+        if(Build.VERSION.SDK_INT >= 30){
+            getWindow().setDecorFitsSystemWindows(false);
+            safeArea.setOnApplyWindowInsetsListener((container,insets)->{
+                Insets bars=insets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets keyboard=insets.getInsets(WindowInsets.Type.ime());
+                container.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,keyboard.bottom));
+                return WindowInsets.CONSUMED;
+            });
+        }
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setDomStorageEnabled(true);
         view.getSettings().setAllowFileAccess(false);
@@ -30,7 +47,8 @@ public class Main extends Activity {
         view.addJavascriptInterface(new Inbox(),"Inbox");
         cloud=new Cloud(this,view);
         view.addJavascriptInterface(cloud,"Cloud");
-        setContentView(view);
+        setContentView(safeArea);
+        safeArea.requestApplyInsets();
         view.loadUrl("file:///android_asset/index.html");
     }
     protected void onActivityResult(int code,int result,android.content.Intent data){
@@ -46,6 +64,18 @@ public class Main extends Activity {
         view.evaluateJavascript("syncInbox()",null);
     }
     public class Inbox {
+        @JavascriptInterface public void darkBars(boolean dark){
+            runOnUiThread(()->{
+                int color=dark?Color.rgb(14,25,24):Color.rgb(243,246,244);
+                safeArea.setBackgroundColor(color);
+                if(Build.VERSION.SDK_INT >= 30){
+                    WindowInsetsController controller=getWindow().getInsetsController();
+                    int light=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                              WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    if(controller!=null)controller.setSystemBarsAppearance(dark?0:light,light);
+                }
+            });
+        }
         @JavascriptInterface public void enable(){
             runOnUiThread(()->requestPermissions(new String[]{permission},1));
         }

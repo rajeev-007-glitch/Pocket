@@ -25,10 +25,85 @@ const date=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 let cursor=new Date(),tab='All'
 cursor.setDate(1)
-function move(n){cursor.setMonth(cursor.getMonth()+n);render()}
+function move(n){cursor.setMonth(cursor.getMonth()+n);paint()}
 function button(parent,label,fn){
   const b=document.createElement('button')
   b.type='button';b.textContent=label;b.onclick=fn;$(parent).append(b);return b
+}
+let page='overview'
+const root=document.documentElement
+function theme(mode){
+  root.dataset.mode=mode
+  window.Inbox?.darkBars?.(mode==='dark')
+  $('theme').title=mode==='dark'?'Switch to light mode':'Switch to dark mode'
+}
+theme(localStorage.mode||(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'))
+$('theme').onclick=()=>theme(localStorage.mode=root.dataset.mode==='dark'?'light':'dark')
+function icon(name){
+  const node=document.createElement('i')
+  node.innerHTML='<svg aria-hidden="true"><use href="#'+name+'"/></svg>'
+  return node
+}
+function entryIcon(x){
+  if(x.day)return 'plans'
+  if(x.type!=='Expense')return ({Transfer:'activity',Pending:'clock',Investment:'grow',Income:'in'})[x.type]||'clock'
+  if(/food|zomato|swiggy/i.test(x.category+' '+x.name))return 'food'
+  if(/shopping|amazon|flipkart/i.test(x.fund+' '+x.name))return 'bag'
+  return 'out'
+}
+function navigate(where){
+  const pageBefore=page
+  page=where
+  $('search').value=''
+  tab=where==='plans'?'Due':where==='activity'&&pageBefore==='overview'&&tab==='Review'?'Review':'All'
+  paint()
+  window.scrollTo(0,0)
+}
+$('search').oninput=()=>paint()
+function layout(){
+  $('dock').style.setProperty('--position',String(100*['overview','activity','plans','cards'].indexOf(page))+'%')
+  const home=page==='overview',activity=page==='activity',plans=page==='plans'
+  $('overview').hidden=!home
+  $('feed').hidden=page==='cards'
+  $('cardPage').hidden=page!=='cards'
+  $('noCards').hidden=!!cardsForProfile().length
+  $('cardHint').hidden=!cardsForProfile().length
+  $('tools').hidden=page==='cards'
+  $('scan').hidden=plans
+  $('bill').hidden=activity
+  $('status').hidden=plans||page==='cards'
+  $('seeAll').hidden=!home
+  $('feedTitle').textContent=home?'Recent activity':plans?'Plans':'Activity'
+  $('activityMonth').hidden=$('search').hidden=!activity
+  $('activityPeriod').textContent=$('period').textContent
+  for(const key of ['Overview','Activity','Plans','Cards']){
+    const el=$('nav'+key)
+    el.className=page===key.toLowerCase()?'active':''
+    el.setAttribute('aria-current',el.className?'page':'false')
+  }
+}
+function breakdown(items){
+  const totals=new Map()
+  for(const x of items)if(x.type==='Expense'){
+    const f=x.fund||'Unassigned'
+    totals.set(f,(totals.get(f)||0)+x.value)
+  }
+  $('breakdown').hidden=!totals.size
+  $('funds').replaceChildren()
+  $('segments').replaceChildren()
+  const shades=['#30aa89','#9981dd','#f59b71','#589dd0','#d7ae34','#d57da5']
+  let n=0
+  for(const [f,sum] of [...totals].sort((a,b)=>b[1]-a[1])){
+    const tint=shades[n++]||'hsl('+n*137+' 55% 52%)'
+    const bar=document.createElement('i'),tag=document.createElement('span'),amount=document.createElement('b')
+    bar.style.flexGrow=sum
+    for(const el of [tag,bar])el.style.setProperty('--tint',tint)
+    tag.textContent=f
+    amount.textContent=money(sum)
+    tag.append(amount)
+    $('segments').append(bar)
+    $('funds').append(tag)
+  }
 }
 function render(){
   reconcile(db)
@@ -37,25 +112,34 @@ function render(){
   const snapshot=JSON.stringify(db)
   localStorage.pocket=snapshot
   if(window.Cloud)Cloud.snapshot(snapshot)
+  paint()
+}
+function paint(){
   const items=db.items.filter(x=>month(new Date(x.time))===month(cursor))
   const out=total(items,'Expense'),inc=total(items,'Income')
   $('period').textContent=cursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})
   $('spent').textContent=money(out)
-  $('income').textContent='In '+money(inc)
-  $('net').textContent='Net '+money(inc-out)
-  $('funds').replaceChildren()
-  for(const f of new Set([...Object.values(funds),...items.map(x=>x.fund||'')])){
-    const sum=total(items.filter(x=>(x.fund||'')===f),'Expense')
-    if(sum){
-      const tag=document.createElement('span')
-      tag.textContent=(f||'Unassigned')+' '+money(sum)
-      $('funds').append(tag)
-    }
-  }
+  $('income').textContent=money(inc)
+  $('net').textContent=money(inc-out)
+  layout()
+  breakdown(items)
   renderCards()
   $('tabs').replaceChildren()
   const groups={All:items.filter(x=>x.type!=='Ignored'&&!(x.incoming&&x.peer)),Review:items.filter(x=>(!x.category&&['Income','Expense'].includes(x.type))||(x.pos&&!x.fund&&x.type==='Expense')||(x.type==='Transfer'&&(!x.wallet||!x.to))),Due:db.items.filter(x=>x.type==='Pending'),Monthly:db.rules,Ignored:items.filter(x=>x.type==='Ignored')}
-  for(const k in groups)button('tabs',k+(['Review','Due'].includes(k)?' '+groups[k].length:''),()=>{tab=k;render()}).className=k===tab?'active':''
+  $('navPlans').dataset.count=groups.Due.length?String(groups.Due.length):''
+  $('navPlans').setAttribute('aria-label','Plans, '+groups.Due.length+' due')
+  const filters=page==='plans'?['Due','Monthly']:page==='overview'?['All','Review']:['All','Review','Ignored']
+  if(!filters.includes(tab))tab=filters[0]
+  for(const k of filters){
+    const label=k==='Monthly'?'Recurring':k==='Review'?'To review':k
+    const chip=button('tabs',label+(['Review','Due'].includes(k)?' '+groups[k].length:''),()=>{tab=k;paint()})
+    chip.className=k===tab?'active':''
+    chip.setAttribute('aria-pressed',String(tab===k))
+  }
+  const query=page==='activity'?$('search').value.trim().toLowerCase():''
+  const filtered=groups[tab].filter(x=>!query||[x.name,x.category,x.fund,x.wallet,x.to,x.type,x.value/100,x.sender].join(' ').toLowerCase().includes(query))
+  const sorted=filtered.sort((a,b)=>tab==='Monthly'?a.day-b.day:tab==='Due'?a.time-b.time:b.time-a.time)
+  const visible=page==='overview'?sorted.slice(0,6):sorted
   $('list').replaceChildren()
   if(foreclosureReview(db,new Date())){
     button('list','Loan · Review foreclosure after planned instalments',()=>{
@@ -65,11 +149,16 @@ function render(){
       }
     })
   }
-  if(!groups[tab].length)$('list').textContent=tab==='All'?'No entries this month.':'Nothing here yet.'
-  for(const x of groups[tab].slice().sort((a,b)=>b.time-a.time)){
-    const row=document.createElement('article'),left=document.createElement('div'),sub=document.createElement('small'),right=document.createElement('strong')
-    left.textContent=x.name
-    sub.textContent=x.day?'Day '+x.day+' · '+(x.to?x.wallet+' → '+x.to:'Bill'):[x.monthOnly?new Date(x.time).toLocaleDateString('en-IN',{month:'short',year:'numeric'})+' · Paid':date(x.time),x.type,route(x),x.repaid&&"Reimbursement suggested",x.account&&'••'+x.account,x.category||'Uncategorised',x.sender].filter(Boolean).join(' · ')
+  if(!visible.length){
+    const empty=document.createElement('p')
+    empty.textContent=query?'No matching entries.':({All:'No entries this month. Tap + to add one.',Review:'All caught up. Nothing to review.',Due:'No payments awaiting confirmation.',Monthly:'Tap Monthly bill to add a recurring payment.',Ignored:'No ignored entries this month.'})[tab]
+    $('list').append(empty)
+  }
+  for(const x of visible){
+    const row=document.createElement('button'),left=document.createElement('div'),sub=document.createElement('small'),right=document.createElement('strong')
+    row.className='entry '+(x.type||'Pending')
+    left.textContent=x.type==='Transfer'&&x.wallet&&x.to?route(x):x.name
+    sub.textContent=x.day?'Day '+x.day+' · '+(x.to?x.wallet+' → '+x.to:'Bill'):[x.monthOnly?new Date(x.time).toLocaleDateString('en-IN',{month:'short',year:'numeric'})+' · Paid':date(x.time),x.type==='Transfer'?'Transfer':x.wallet,x.type==='Pending'&&'Pending',x.repaid&&"Reimbursement suggested",x.category||(['Transfer','Pending'].includes(x.type)?'':x.fund||'Uncategorised')].filter(Boolean).join(' · ')
     if(isInstalment(db,x)&&x.type!=='Ignored'){
       sub.textContent+=x.type==='Expense'?' · Payment sent':' · Payment pending'
       if(instalmentMatches(db,x).length)sub.textContent+=' · Check possible match'
@@ -84,7 +173,7 @@ function render(){
     }
     left.append(sub)
     right.textContent=(x.type==='Expense'?'−':x.type==='Income'?'+':'')+money(x.value)
-    row.append(left,right);row.onclick=()=>edit(x,!!x.day);$('list').append(row)
+    row.append(icon(entryIcon(x)),left,right);row.onclick=()=>edit(x,!!x.day);$('list').append(row)
   }
 }
 function edit(x,rule=false){
@@ -126,7 +215,7 @@ function edit(x,rule=false){
     if(rule){
       item.day=Number($('day').value)
       if(!x){item.start=month(new Date());db.rules.push(item)}
-      tab='Monthly'
+      page='plans';tab='Monthly'
     }else{
       if(item.peer && $('kind').value!=='Transfer'){
         const peer=db.items.find(y=>y.id===item.peer)
@@ -145,7 +234,7 @@ function edit(x,rule=false){
       item.time=new Date($('when').value+'T00:00').getTime()
       if(!x&&item.type==='Transfer'&&item.wallet===primary()&&cardsForProfile().includes(item.to))item.paymentConfirmed=true
       item.edited=true
-      if(!x){db.items.push(item);cursor=new Date(item.time);cursor.setDate(1);tab='All'}
+      if(!x){db.items.push(item);cursor=new Date(item.time);cursor.setDate(1);page='overview';tab='All'}
     }
     done()
   }
@@ -181,6 +270,7 @@ function edit(x,rule=false){
       button('actions','Link · '+(x.to?route(y):y.name)+' '+money(y.value)+' · '+date(y.time),()=>{x.link=y.id;x.type='Ignored';done()})
     }
   }
+  $('entryInfo').textContent=x&&!rule?[x.name,x.sender,x.account&&'••'+x.account,x.matchReason].filter(Boolean).join(' · '):''
   $('modal').showModal()
 }
 function syncInbox(){
@@ -201,6 +291,7 @@ function syncInbox(){
   render()
 }
 $('scan').textContent=window.Inbox?'Scan SMS':'Try sample alerts'
+$('scan').prepend(icon('scanIcon'))
 $('scan').onclick=()=>{
   if(window.Inbox){
     if(db.profile.sms===false)return alert('Enable SMS in profile settings first.')
@@ -228,7 +319,7 @@ function renderCards(){
   $('cards').replaceChildren()
   for(const card of cardsForProfile()){
     const s=db.cards[card]
-    const row=document.createElement('article'),label=document.createElement('div'),sub=document.createElement('small'),amount=document.createElement('strong')
+    const row=document.createElement('button'),label=document.createElement('div'),sub=document.createElement('small'),amount=document.createElement('strong')
     label.textContent=card
     amount.textContent='Set up'
     const current=cycle(card,new Date())
@@ -243,7 +334,8 @@ function renderCards(){
       if(count)sub.textContent+=' · Review '+count+' payment alert(s)'
     }
     label.append(sub)
-    row.append(label,amount)
+    row.className='entry credit'
+    row.append(icon('card'),label,amount)
     row.onclick=()=>editCard(card)
     $('cards').append(row)
   }

@@ -13,7 +13,7 @@ trap 'rm -rf "$work"' EXIT
 main=app/src/main
 sed -e '/android.permission.INTERNET/d' -e 's/<manifest /<manifest package="in.pocket.ledger" /' "$main/AndroidManifest.xml" > "$work/AndroidManifest.xml"
 "$tools/aapt2" compile --dir "$main/res" -o "$work/resources.zip"
-"$tools/aapt2" link "$work/resources.zip" -I "$platform" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 3 --version-name 0.3-local -A "$main/assets" -o "$work/base.apk"
+"$tools/aapt2" link "$work/resources.zip" -I "$platform" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 --version-code 5 --version-name 0.5-local -A "$main/assets" -o "$work/base.apk"
 mkdir "$work/classes"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$work/classes" "$main/java/in/pocket/ledger/Main.java" app/src/local/java/in/pocket/ledger/Cloud.java
 jar cf "$work/classes.jar" -C "$work/classes" .

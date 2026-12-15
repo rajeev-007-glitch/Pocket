@@ -113,6 +113,7 @@ function startProfile(){
   function show(n){
     step=n
     Array.from(form.querySelectorAll('fieldset')).forEach((f,i)=>{f.hidden=f.disabled=i!==n})
+    $('progress').style.setProperty('--step',((n+1)*25)+'%')
     $('progress').textContent='Step '+(n+1)+' of 4'
     $('nextStep').textContent=n===3?'Save profile':'Continue'
     $('backStep').disabled=!n
@@ -210,7 +211,8 @@ function startProfile(){
   function dashboard(){
     loadAccounts()
     $('settings').textContent=p.name+' · Settings'
-    $('cards').parentNode.hidden=!cardsForProfile().length
+    page='overview'
+    $('search').value=''
     syncInbox()
   }
 }

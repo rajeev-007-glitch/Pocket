@@ -2,8 +2,10 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
 const assets='app/src/main/assets/'
 class Element{
-  constructor(){this.children=[];this.value='';this.parentNode={}}
+  constructor(){this.children=[];this.value='';this.parentNode={};this.style={setProperty(){}};this.dataset={}}
   get options(){return this.children}
+  setAttribute(k,v){this[k]=v}
+  prepend(node){this.children.unshift(node)}
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(){this.children=[];this.value=''}
   add(option){if(!this.children.length)this.value=option.value;this.append(option)}
@@ -15,10 +17,11 @@ class Element{
 function boot(localStorage){
   const nodes={}
   for(const m of fs.readFileSync(assets+'index.html','utf8').matchAll(/\bid=(\w+)/g))nodes[m[1]]=new Element()
-  const ctx=vm.createContext({document:{getElementById:id=>nodes[id],createElement:()=>new Element()},
-    localStorage,location:{reload(){throw Error("Navigation blocked")}},window:{},confirm:()=>true,
+  const ctx=vm.createContext({document:{documentElement:new Element(),getElementById:id=>nodes[id],createElement:()=>new Element()},
+    localStorage,location:{reload(){throw Error("Navigation blocked")}},window:{scrollTo(){}},confirm:()=>true,
     Option:class{constructor(label,value){this.value=value}}})
   for(const file of ['ledger','app','profile'])vm.runInContext(fs.readFileSync(assets+file+'.js','utf8'),ctx)
+  nodes.navigate=ctx.navigate
   return nodes
 }
 const storage={}
@@ -82,3 +85,26 @@ console.log('In-place save and error feedback passed')
   assert.equal(JSON.parse(local.pocket).rules.length,4)
   console.log('Sample profile saved')
 }
+const demo=boot(storage)
+demo.scan.onclick()
+assert.equal(demo.overview.hidden,false)
+assert.equal(demo.list.children.length,6)
+demo.navigate('activity')
+assert.equal(demo.search.hidden,false)
+demo.search.value='swiggy'
+demo.search.oninput()
+assert.equal(demo.list.children.length,1)
+assert.equal(demo.list.children[0].className,'entry Expense')
+demo.navigate('plans')
+assert.equal(demo.bill.hidden,false)
+demo.tabs.children[1].onclick()
+assert.equal(demo.list.children[0].children[1].textContent,'Internet')
+demo.navigate('cards')
+assert.equal(demo.cardPage.hidden,false)
+assert.equal(demo.feed.hidden,true)
+demo.theme.onclick()
+assert.equal(storage.mode,'dark')
+demo.navigate('overview')
+assert.equal(demo.search.value,'')
+assert.equal(demo.overview.hidden,false)
+console.log('Navigation, search, plans, cards and theme tests passed')
