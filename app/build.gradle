@@ -6,8 +6,8 @@ android {
   applicationId 'in.pocket.ledger'
   minSdk 26
   targetSdk 35
-  versionCode 11
-  versionName '0.7.0-preview.3'
+  versionCode 16
+  versionName '0.7.0-preview.8'
  }
 }
 dependencies {

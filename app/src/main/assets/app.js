@@ -14,6 +14,18 @@ function loadAccounts(){
       $(id).add(new Option(v||'Unassigned',v))
   }
 }
+function categoryChoices(){
+  const kind=$('kind').value
+  const name=$('merchant').value.trim().toLowerCase()
+  const previous=name.length<2?[]:db.items.filter(x=>x.type===kind&&x.category&&x.category.length<=24&&
+    x.name.toLowerCase().startsWith(name)).sort((a,b)=>b.time-a.time).map(x=>x.category)
+  $('tags').replaceChildren()
+  const tags={Expense:['Food','Travel','Bills','Shopping','Home'],Income:['Salary','Refund','Interest'],Transfer:['Savings','Card payment'],Investment:['SIP','Stocks','Deposit']}
+  const choices=[...new Set([...previous,...(tags[kind]||[])])].slice(0,5)
+  for(const tag of choices)button('tags',tag,()=>{$('category').value=tag})
+  $('noteTitle').textContent=previous.length?'Category or note · Try '+previous[0]:'Category or note'
+}
+$('merchant').oninput=categoryChoices
 function fields(){
   const kind=$('kind').value
   $('editor').dataset.kind=kind
@@ -21,20 +33,26 @@ function fields(){
   $('accountHint').textContent=kind==='Income'?'Received in':kind==='Transfer'?'Transfer from':'Paid from'
   $('nameHint').textContent=kind==='Income'?'Received from':kind==='Transfer'?'Transfer name':'Name'
   $('merchant').placeholder=kind==='Income'?'Salary or payer':kind==='Transfer'?'e.g. Monthly savings':'Merchant or description'
-  $('tags').replaceChildren()
-  const tags={Expense:['Food','Travel','Bills','Shopping','Home'],Income:['Salary','Refund','Interest'],Transfer:['Savings','Card payment'],Investment:['SIP','Stocks','Deposit']}
-  for(const tag of tags[kind]||[])button('tags',tag,()=>{$('category').value=tag})
+  categoryChoices()
   $('toLabel').hidden=$('kind').value!=='Transfer'
   $('fundLabel').hidden=$('kind').value!=='Expense'
 }
 $('kind').onchange=fields
 $('wallet').onchange=()=>{$('fund').value=funds[$('wallet').value]||''}
-const money=n=>(n/100).toLocaleString('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0})
-const date=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'})
+const currency=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0})
+const money=n=>currency.format(n/100)
+const shortDate=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'})
+const date=t=>shortDate.format(t)
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 let cursor=new Date(),tab='All'
 cursor.setDate(1)
-function move(n){cursor.setMonth(cursor.getMonth()+n);paint()}
+let selectedDay='',section=''
+function move(n){
+  selectedDay=''
+  cursor.setMonth(cursor.getMonth()+n)
+  paint()
+  slideMonth($(page==='activity'?'activityPeriod':'period'),n)
+}
 function button(parent,label,fn){
   const b=document.createElement('button')
   b.type='button';b.textContent=label;b.onclick=fn;$(parent).append(b);return b
@@ -57,12 +75,27 @@ function navigate(where){
   rememberPage(where)
   const pageBefore=page
   page=where
+  selectedDay=section=''
   $('search').value=''
   tab=where==='plans'?'Due':where==='activity'&&pageBefore==='overview'&&tab==='Review'?'Review':'All'
   paint()
   window.scrollTo(0,0)
 }
-$('search').oninput=()=>paint()
+let searchRows=[],emptySearch
+function filterActivity(){
+  const query=$('search').value.trim().toLowerCase()
+  let count=0
+  for(const {node,text} of searchRows){
+    const show=!query||text.includes(query)
+    if(!!node.hidden===show)node.hidden=!show
+    if(show)count++
+  }
+  if(emptySearch){
+    emptySearch.hidden=count>0
+    emptySearch.textContent=query||selectedDay||section?'No matching entries.':'No entries this month. Tap + to add one.'
+  }
+}
+$('search').oninput=filterActivity
 function layout(){
   $('dock').style.setProperty('--position',String(100*['overview','activity','plans','cards'].indexOf(page))+'%')
   const home=page==='overview',activity=page==='activity',plans=page==='plans'
@@ -78,6 +111,9 @@ function layout(){
   $('seeAll').hidden=!home
   $('feedTitle').textContent=home?'Recent activity':plans?'Plans':'Activity'
   $('activityMonth').hidden=$('search').hidden=!activity
+  $('sections').hidden=!activity||tab==='Ignored'
+  $('clearDay').hidden=!activity||!selectedDay
+  if(selectedDay)$('clearDay').textContent=date(new Date(selectedDay+'T12:00'))+' · Clear date ×'
   $('activityPeriod').textContent=$('period').textContent
   for(const key of ['Overview','Activity','Plans','Cards']){
     const el=$('nav'+key)
@@ -118,15 +154,16 @@ function render(){
   paint()
 }
 function paint(){
-  const items=db.items.filter(x=>month(new Date(x.time))===month(cursor))
+  const period=month(cursor)
+  const items=db.items.filter(x=>month(new Date(x.time))===period)
   const out=total(items,'Expense'),inc=total(items,'Income')
   $('period').textContent=cursor.toLocaleDateString('en-IN',{month:'long',year:'numeric'})
   $('spent').textContent=money(out)
   $('income').textContent=money(inc)
   $('net').textContent=money(inc-out)
   layout()
-  breakdown(items)
-  renderCards()
+  if(page==='overview')breakdown(items)
+  if(page!=='activity')renderCards()
   $('tabs').replaceChildren()
   const groups={All:items.filter(x=>x.type!=='Ignored'&&!(x.incoming&&x.peer)),Review:items.filter(x=>(!x.category&&['Income','Expense'].includes(x.type))||(x.pos&&!x.fund&&x.type==='Expense')||(x.type==='Transfer'&&(!x.wallet||!x.to))),Due:db.items.filter(x=>x.type==='Pending'),Monthly:db.rules,Ignored:items.filter(x=>x.type==='Ignored')}
   $('navPlans').dataset.count=groups.Due.length?String(groups.Due.length):''
@@ -135,12 +172,31 @@ function paint(){
   if(!filters.includes(tab))tab=filters[0]
   for(const k of filters){
     const label=k==='Monthly'?'Recurring':k==='Review'?'To review':k
-    const chip=button('tabs',label+(['Review','Due'].includes(k)?' '+groups[k].length:''),()=>{tab=k;paint()})
+    const chip=button('tabs',label+(['Review','Due'].includes(k)?' '+groups[k].length:''),()=>{tab=k;section='';paint()})
     chip.className=k===tab?'active':''
     chip.setAttribute('aria-pressed',String(tab===k))
   }
-  const query=page==='activity'?$('search').value.trim().toLowerCase():''
-  const filtered=groups[tab].filter(x=>!query||[x.name,x.category,x.fund,x.wallet,x.to,x.type,x.value/100,x.sender].join(' ').toLowerCase().includes(query))
+  searchRows=[]
+  emptySearch=null
+  if(page==='cards')return
+  let filtered=groups[tab].slice()
+  if(page==='activity'){
+    if(selectedDay)filtered=filtered.filter(x=>!x.monthOnly&&iso(new Date(x.time))===selectedDay)
+    $('sections').replaceChildren()
+    for(const [kind,label] of Object.entries({Expense:'Expenses',Income:'Income',Transfer:'Transfers',Investment:'Investments'})){
+      const amount=filtered.reduce((sum,x)=>sum+(x.type===kind&&!x.incoming?x.value:0),0)
+      const chip=button('sections',label,()=>{
+        section=section===kind?'':kind
+        paint()
+      })
+      chip.dataset.kind=kind
+      chip.setAttribute('aria-pressed',String(section===kind))
+      const value=document.createElement('strong')
+      value.textContent=money(amount)
+      chip.append(value)
+    }
+    if(section&&tab!=='Ignored')filtered=filtered.filter(x=>x.type===section&&!x.incoming)
+  }
   const sorted=filtered.sort((a,b)=>tab==='Monthly'?a.day-b.day:tab==='Due'?a.time-b.time:b.time-a.time)
   const visible=page==='overview'?sorted.slice(0,6):sorted
   $('list').replaceChildren()
@@ -152,11 +208,12 @@ function paint(){
       }
     })
   }
-  if(!visible.length){
+  if(!visible.length&&page!=='activity'){
     const empty=document.createElement('p')
-    empty.textContent=query?'No matching entries.':({All:'No entries this month. Tap + to add one.',Review:'All caught up. Nothing to review.',Due:'No payments awaiting confirmation.',Monthly:'Tap Monthly bill to add a recurring payment.',Ignored:'No ignored entries this month.'})[tab]
+    empty.textContent=({All:'No entries this month. Tap + to add one.',Review:'All caught up. Nothing to review.',Due:'No payments awaiting confirmation.',Monthly:'Tap Monthly bill to add a recurring payment.',Ignored:'No ignored entries this month.'})[tab]
     $('list').append(empty)
   }
+  const fragment=document.createDocumentFragment?.()||$('list')
   for(const x of visible){
     const row=document.createElement('button'),left=document.createElement('div'),sub=document.createElement('small'),right=document.createElement('strong')
     row.className='entry '+(x.type||'Pending')
@@ -176,8 +233,19 @@ function paint(){
     }
     left.append(sub)
     right.textContent=(x.type==='Expense'?'−':x.type==='Income'?'+':'')+money(x.value)
-    row.append(icon(entryIcon(x)),left,right);row.onclick=()=>edit(x,!!x.day);$('list').append(row)
+    if(page==='activity'){
+      const text=[x.name,x.category,x.fund,x.wallet,x.to,x.type,x.value/100,x.sender].join(' ').toLowerCase()
+      searchRows.push({node:row,text})
+    }
+    row.append(icon(entryIcon(x)),left,right);row.onclick=()=>edit(x,!!x.day);fragment.append(row)
   }
+  if(page==='activity'){
+    emptySearch=document.createElement('p')
+    emptySearch.hidden=true
+    fragment.append(emptySearch)
+    filterActivity()
+  }
+  if(fragment!==$('list'))$('list').append(fragment)
 }
 let undoTimer
 function clearUndo(){
@@ -272,7 +340,7 @@ function edit(x,rule=false){
       item.time=new Date($('when').value+'T00:00').getTime()
       if(!x&&item.type==='Transfer'&&item.wallet===primary()&&cardsForProfile().includes(item.to))item.paymentConfirmed=true
       item.edited=true
-      if(!x){rememberPage('overview');db.items.push(item);cursor=new Date(item.time);cursor.setDate(1);page='overview';tab='All'}
+      if(!x){rememberPage('overview');db.items.push(item);selectedDay=section='';cursor=new Date(item.time);cursor.setDate(1);page='overview';tab='All'}
     }
     done()
   }

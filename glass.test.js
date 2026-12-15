@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const vm=require('node:vm')
-const {lensPosition}=require('./app/src/main/assets/glass')
+const {lensPosition,lensLift,followLens}=require('./app/src/main/assets/glass')
 for(const width of [212,280,430]){
   for(let i=0;i<4;i++){
     assert.deepEqual(lensPosition(6+(i+.5)*width/4,6,width),{offset:i*100,tab:i})
@@ -8,26 +8,64 @@ for(const width of [212,280,430]){
   assert.equal(lensPosition(-50,6,width).tab,0)
   assert.equal(lensPosition(width+100,6,width).tab,3)
 }
-const handlers={},pages=[]
-const el={style:{setProperty(){},removeProperty(){}},classList:{add(){},remove(){},toggle(){}},
+for(const hz of [60,90,120]){
+  let x=0
+  for(let i=0;i<hz/10;i++)x=followLens(x,100,1000/hz)
+  assert.ok(x>82&&x<83)
+}
+const handlers={},pages=[],frames=new Map()
+let seq=0
+const styles=new Map()
+const el={getAttribute:()=>'page',style:{setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)},classList:{add(){},remove(){},toggle(){}},
   addEventListener(k,f){handlers[k]=f},setPointerCapture(){},
   getBoundingClientRect(){return {left:0,width:292,top:700,bottom:760}}}
 vm.runInNewContext(require('fs').readFileSync('app/src/main/assets/glass.js','utf8'),{
+  requestAnimationFrame:f=>{frames.set(++seq,f);return seq},cancelAnimationFrame:id=>frames.delete(id),
   $:()=>el,document:{...el,querySelectorAll:()=>[]},window:{matchMedia:()=>({matches:false})},
   navigate:page=>pages.push(page),performance:{now:()=>1}
 })
 const touch={isPrimary:true,pointerId:1,button:0,target:{closest:()=>el},clientX:41,clientY:730}
+for(const height of [60,70,80]){
+  const {scale,shift}=lensLift(height,0)
+  assert.ok(Math.abs(((height-12)*scale-height)/2-5)<.001)
+  assert.equal(shift,0)
+}
 handlers.pointerdown(touch)
+assert.ok(Number(styles.get('--lift'))>1.4)
 handlers.pointerup(touch)
+assert.ok(!styles.has('--lift'))
+handlers.pointerdown(touch)
+for(const dy of [12,-12,0]){
+  handlers.pointermove({...touch,clientY:touch.clientY+dy})
+  let time=1
+  while(frames.size){
+    const draw=frames.get(seq)
+    frames.clear()
+    draw(time+=8)
+    assert.ok(time<600)
+  }
+  assert.equal(Math.sign(parseFloat(styles.get('--tilt'))),Math.sign(dy))
+  assert.equal(styles.get('--drag'),'0%')
+}
+handlers.pointerup(touch)
+assert.ok(!styles.has('--tilt'))
 assert.deepEqual(pages,[]) // a tap uses the normal click handler
 handlers.pointerdown(touch)
 handlers.pointermove({...touch,clientX:251})
+handlers.pointermove({...touch,clientX:253})
+assert.equal(frames.size,1)
+const callback=frames.get(seq)
+frames.clear()
+callback(9)
+assert.ok(parseFloat(styles.get('--drag'))>0&&parseFloat(styles.get('--drag'))<100)
+assert.equal(frames.size,1)
 handlers.lostpointercapture({...touch,type:'lostpointercapture'})
 handlers.pointerup({...touch,type:'pointerup',clientX:251})
 assert.deepEqual(pages,['cards'])
 handlers.pointerdown(touch)
 handlers.pointermove({...touch,clientX:115})
 handlers.pointercancel({...touch,type:'pointercancel'})
+assert.equal(frames.size,0)
 assert.deepEqual(pages,['cards'])
 console.log('Tab geometry, tap, drag and cancellation passed')
 

@@ -64,9 +64,7 @@ function installOptics(){
   const ctx=canvas.getContext('2d')
   if(!ctx||!defs)return
   const targets=[
-    ['#dock',13,12,3.4],['#lens',9,7,1.2],['#create',12,11,2.4],
-    ['.month',9,8,2],['.metrics',11,10,3],['#search',8,7,2.5],
-    ['#glassToggle i',6,5,1.5]
+    ['#lens',9,12]
   ]
   const controls=new Map()
   function refresh(el){
@@ -85,8 +83,8 @@ function installOptics(){
     const radius=cssRadius.endsWith('%')?Math.min(width,height)/2:parseFloat(cssRadius)
     const key=[width,height,radius].join('/')
     if(key===state.key)return
-    const {id,edge,depth,blur}=state
-    const density=Math.min(window.devicePixelRatio||1,2,Math.sqrt(180000/(width*height)))
+    const {id,edge,depth}=state
+    const density=Math.min(window.devicePixelRatio||1,1.25,Math.sqrt(65000/(width*height)))
     const {w,h,shift,shine,scale}=glassMaps(width,height,radius,edge,depth,density)
     canvas.width=w;canvas.height=h
     const image=(pixels,result)=>{
@@ -99,9 +97,8 @@ function installOptics(){
     const filter=make('filter',{id,x:0,y:0,width,height,filterUnits:'userSpaceOnUse',
       primitiveUnits:'userSpaceOnUse','color-interpolation-filters':'sRGB'})
     filter.append(
-      make('feGaussianBlur',{in:'SourceGraphic',stdDeviation:blur,edgeMode:'duplicate',result:'soft'}),
       image(shift,'vectors'),
-      make('feDisplacementMap',{in:'soft',in2:'vectors',scale,xChannelSelector:'R',yChannelSelector:'G',result:'bent'}),
+      make('feDisplacementMap',{in:'SourceGraphic',in2:'vectors',scale,xChannelSelector:'R',yChannelSelector:'G',result:'bent'}),
       image(shine,'glints'),
       make('feBlend',{in:'glints',in2:'bent',mode:'screen'})
     )
@@ -123,10 +120,10 @@ function installOptics(){
     },75)
   }
   const resize=new ResizeObserver(schedule)
-  targets.forEach(([selector,edge,depth,blur],i)=>{
+  targets.forEach(([selector,edge,depth],i)=>{
     const el=document.querySelector(selector)
     if(!el)return
-    controls.set(el,{id:'pocket-glass-'+i,edge,depth,blur})
+    controls.set(el,{id:'pocket-glass-'+i,edge,depth})
     resize.observe(el)
   })
   new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['data-glass']})
@@ -134,3 +131,17 @@ function installOptics(){
 }
 if(typeof module!=='undefined')module.exports={glassMaps}
 else installOptics()
+
+if(typeof window!=='undefined'){
+  let settle
+  window.addEventListener('scroll',()=>{
+    const root=document.documentElement
+    if(root.dataset.glass!=='on')return
+    if(!settle)root.dataset.scrolling=''
+    clearTimeout(settle)
+    settle=setTimeout(()=>{
+      delete root.dataset.scrolling
+      settle=null
+    },140)
+  },{passive:true})
+}

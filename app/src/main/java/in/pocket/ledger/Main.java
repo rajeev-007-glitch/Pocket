@@ -74,6 +74,24 @@ public class Main extends Activity {
         super.onActivityResult(code,result,data);
         cloud.result(code,result,data);
     }
+    // Vote for a supported rate without forcing a display resolution change.
+    private void preferSmoothMotion(){
+        android.view.Display display = view.getDisplay();
+        if(display == null)return;
+        float rate = 0;
+        for(float hz : display.getSupportedRefreshRates()){
+            if(hz > 60.5f && hz <= 120.5f)rate = Math.max(rate,hz);
+        }
+        android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+        if(params.preferredRefreshRate != rate){
+            params.preferredRefreshRate = rate;
+            getWindow().setAttributes(params);
+        }
+    }
+    @Override public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused && view != null)preferSmoothMotion();
+    }
     public void onResume(){
         super.onResume();
         view.evaluateJavascript("window.syncInbox && syncInbox()",null);
@@ -89,7 +107,7 @@ public class Main extends Activity {
         }
         @JavascriptInterface public void darkBars(boolean dark){
             runOnUiThread(()->{
-                int color=dark?Color.rgb(14,25,24):Color.rgb(243,246,244);
+                int color=dark?Color.rgb(12,16,24):Color.rgb(243,246,244);
                 safeArea.setBackgroundColor(color);
                 if(Build.VERSION.SDK_INT >= 30){
                     WindowInsetsController controller=getWindow().getInsetsController();

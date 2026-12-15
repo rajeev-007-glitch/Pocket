@@ -4,6 +4,8 @@ const assets='app/src/main/assets/'
 class Element{
   constructor(){this.children=[];this.value='';this.parentNode={};this.style={setProperty(){}};this.dataset={}}
   get options(){return this.children}
+  addEventListener(name,fn){this[name]=fn}
+  setPointerCapture(){}
   setAttribute(k,v){this[k]=v}
   prepend(node){this.children.unshift(node)}
   append(...nodes){this.children.push(...nodes)}
@@ -18,7 +20,7 @@ function boot(localStorage,inbox){
   const nodes={}
   for(const m of fs.readFileSync(assets+'index.html','utf8').matchAll(/\bid=(\w+)/g))nodes[m[1]]=new Element()
   const ctx=vm.createContext({document:{documentElement:new Element(),getElementById:id=>nodes[id],createElement:()=>new Element()},
-    localStorage,location:{reload(){throw Error("Navigation blocked")}},Inbox:inbox,window:{Inbox:inbox,scrollTo(){}},confirm:()=>true,
+    localStorage,performance,location:{reload(){throw Error("Navigation blocked")}},Inbox:inbox,window:{Inbox:inbox,scrollTo(){}},confirm:()=>true,
     Option:class{constructor(label,value){this.value=value}}})
   for(const file of ['ledger','app','controls','profile'])vm.runInContext(fs.readFileSync(assets+file+'.js','utf8'),ctx)
   nodes.navigate=ctx.navigate
@@ -94,10 +96,13 @@ assert.equal(demo.overview.hidden,false)
 assert.equal(demo.list.children.length,6)
 demo.navigate('activity')
 assert.equal(demo.search.hidden,false)
+const allRows=demo.list.children.slice()
 demo.search.value='swiggy'
 demo.search.oninput()
-assert.equal(demo.list.children.length,1)
-assert.equal(demo.list.children[0].className,'entry Expense')
+const matches=demo.list.children.filter(row=>!row.hidden)
+assert.equal(matches.length,1)
+assert.equal(matches[0].className,'entry Expense')
+assert.ok(allRows.includes(matches[0]))
 demo.navigate('plans')
 assert.equal(demo.bill.hidden,false)
 demo.tabs.children[1].onclick()
@@ -186,3 +191,72 @@ assert.equal(saved().length,0)
 sheet.undoDeleteBtn.onclick()
 assert.equal(saved()[0].value,130000)
 console.log('Transaction sheet add, edit, delete and undo passed')
+
+const book=JSON.parse(formStorage.pocket)
+const today=new Date()
+book.items=['Expense','Income','Transfer','Investment'].map((type,i)=>({
+  id:'test'+i,type,name:'Shop '+i,value:10000+i,time:today.getTime(),wallet:'Bank',category:'Coffee'
+}))
+book.items.push({...book.items[2],id:'paired',incoming:true,peer:'test2'})
+book.items[2].peer='paired'
+const calendarUI=boot({pocket:JSON.stringify(book)})
+calendarUI.period.onclick()
+assert.ok(calendarUI.calendar.open)
+const todayButton=calendarUI.dates.children.find(b=>b['aria-current']==='date')
+assert.equal(todayButton.className,'hasActivity')
+assert.match(todayButton['aria-label'],/4 entries/)
+todayButton.onclick()
+assert.equal(calendarUI.clearDay.hidden,false)
+assert.equal(calendarUI.sections.children.length,4)
+for(const [i,kind] of ['Expense','Income','Transfer','Investment'].entries()){
+  calendarUI.sections.children[i].onclick()
+  const visible=calendarUI.list.children.filter(r=>!r.hidden)
+  assert.equal(visible.length,1)
+  assert.equal(visible[0].className,'entry '+kind)
+  calendarUI.sections.children[i].onclick()
+}
+calendarUI.clearDay.onclick()
+assert.ok(calendarUI.clearDay.hidden)
+const swipe=(node,dx)=>{
+  const e={isPrimary:true,pointerId:1,button:0,clientX:100,clientY:20}
+  node.pointerdown(e)
+  node.pointerup({...e,clientX:100+dx})
+}
+const initial=calendarUI.period.textContent
+swipe(calendarUI.activityMonth,-60)
+assert.notEqual(calendarUI.period.textContent,initial)
+swipe(calendarUI.activityMonth,60)
+assert.equal(calendarUI.period.textContent,initial)
+calendarUI.activityPeriod.onclick()
+calendarUI.later.onclick()
+calendarUI.back()
+assert.equal(calendarUI.period.textContent,initial)
+calendarUI.back()
+assert.equal(calendarUI.overview.hidden,false)
+calendarUI.edit()
+calendarUI.merchant.value='Shop 0'
+calendarUI.merchant.oninput()
+assert.equal(calendarUI.tags.children[0].textContent,'Coffee')
+assert.equal(calendarUI.category.value,'')
+calendarUI.quickGlass.onclick()
+assert.equal(calendarUI.glassToggle['aria-checked'],'false')
+console.log('Calendar, swipe, transaction types, suggestions and glass shortcut passed')
+
+const menu=boot(formStorage)
+menu.settings.onclick()
+function tapSheet(sheet,y,end=y){
+  sheet.getBoundingClientRect=()=>({left:10,right:380,top:230,bottom:820})
+  const e={target:sheet,clientX:150,clientY:y,button:0,isPrimary:true,preventDefault(){}}
+  sheet.pointerdown(e)
+  sheet.click({...e,clientY:end})
+}
+tapSheet(menu.preferences,350)
+tapSheet(menu.preferences,300,120)
+tapSheet(menu.preferences,110,190)
+assert.ok(menu.preferences.open)
+menu.appearanceMenu.onclick()
+tapSheet(menu.appearance,100)
+assert.ok(!menu.appearance.open&&menu.preferences.open)
+tapSheet(menu.preferences,100)
+assert.equal(menu.preferences.open,false)
+console.log('Backdrop taps dismiss only the active sheet and ignore drags')

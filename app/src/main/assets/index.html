@@ -39,7 +39,7 @@
 <path d="M-70 195C165 318 218 138 290 114S351 86 429 12L460 265H-70Z" opacity=".75"/>
 <path d="M-20 130C111 242 230 191 313 151S385 115 450 158V270H-20Z" opacity=".5"/>
 </g></svg>
-<header class=month><button aria-label="Previous month" onclick="move(-1)"><svg><use href="#prev"/></svg></button><button id=period onclick="cursor=new Date();cursor.setDate(1);render()" title="Go to this month"></button><button aria-label="Next month" onclick="move(1)"><svg><use href="#next"/></svg></button></header>
+<header class=month id=homeMonth><button aria-label="Previous month" onclick="move(-1)"><svg><use href="#prev"/></svg></button><button id=period aria-haspopup="dialog" title="Open calendar"></button><button aria-label="Next month" onclick="move(1)"><svg><use href="#next"/></svg></button></header>
 <div class=caption>Total spent</div><h1 id=spent></h1>
 <div class=metrics><div><span><svg><use href="#in"/></svg>Income</span><b id=income></b></div><div><span><svg><use href="#grow"/></svg>Net change</span><b id=net></b></div></div>
 </section>
@@ -50,7 +50,9 @@
 <div id=cardPage hidden><h3>Credit cards</h3><div id=cards></div><p id=noCards hidden>Add a credit card in your profile settings to track statements and repayments.</p><p id=cardHint>Estimated balances include confirmed payments. Tap a card to update its statement.</p></div>
 <div id=feed>
 <header class=heading><h3 id=feedTitle>Recent activity</h3><button id=seeAll onclick="navigate('activity')">View all</button></header>
-<div id=activityMonth hidden><button aria-label="Previous month" onclick="move(-1)">‹</button><b id=activityPeriod></b><button aria-label="Next month" onclick="move(1)">›</button></div>
+<div id=activityMonth hidden><button aria-label="Previous month" onclick="move(-1)">‹</button><button id=activityPeriod aria-haspopup="dialog" title="Open calendar"></button><button aria-label="Next month" onclick="move(1)">›</button></div>
+<button id=clearDay hidden></button>
+<nav id=sections hidden aria-label="Transaction types"></nav>
 <input id=search type=search placeholder="Search activity" aria-label="Search activity" hidden>
 <nav id=tabs aria-label="Transaction filters"></nav><main id=list></main>
 </div>
@@ -91,9 +93,18 @@
 <div id=tags></div></details>
 <small id=entryInfo></small>
 <div id=actions></div></form></dialog>
+<dialog id=calendar class=sheet aria-labelledby=calendarTitle>
+<header><h2 id=calendarTitle>Activity calendar</h2><button class=closeBtn aria-label="Close calendar" onclick="pocketBack()">×</button></header>
+<header id=calendarMonth><button id=earlier aria-label="Previous month">‹</button><strong id=calendarPeriod aria-live=polite></strong><button id=later aria-label="Next month">›</button></header>
+<div id=weekdays aria-hidden=true><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+<div id=dates></div>
+<p>Tap a day to see transactions. Dots mark days with activity.</p>
+<footer><button id=currentMonth>This month</button><button id=wholeMonth>View full month</button></footer>
+</dialog>
 <dialog id=preferences class=sheet aria-labelledby=settingsTitle>
 <header><h2 id=settingsTitle>Settings</h2><button class=closeBtn aria-label="Close settings" onclick="pocketBack()">×</button></header>
 <div class=identity><b id=menuInitial></b><div><strong id=menuName></strong><small id=accountCount></small></div></div>
+<button id=quickGlass role=switch aria-checked=true><span>Liquid Glass</span><small id=glassState></small></button>
 <h4>My finances</h4>
 <div class=options>
 <button id=accountsMenu><svg><use href="#home"/></svg>Profile &amp; accounts</button>
@@ -116,8 +127,10 @@
 <button id=darkMode><i class="swatch night"></i>Dark</button>
 </div>
 <h4>Surface style</h4>
-<button id=glassToggle role=switch aria-checked=true><span>Liquid glass<small id=glassHint>Soft reflections and frosted panels</small></span><i aria-hidden=true></i></button>
+<button id=glassToggle role=switch aria-checked=true><span>Liquid glass<small id=glassHint>Elastic lens and edge reflections</small></span><i aria-hidden=true></i></button>
+<button id=frameTest>Show frame rate for 15 seconds</button>
 </dialog>
+<output hidden id=frameRate aria-live=off></output>
 <dialog id=picker class=sheet aria-labelledby=pickTitle>
 <header><h2 id=pickTitle>Choose a bank</h2><button class=closeBtn aria-label="Close list" onclick="pocketBack()">×</button></header>
 <input id=pickQuery type=search autocomplete=off placeholder="Search by bank name or initials" aria-label="Filter options">
