@@ -1,7 +1,8 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'">
 <title>Pocket</title>
 <link rel=stylesheet href="ui.css">
+<link rel=stylesheet href="surfaces.css">
 <meta name=color-scheme content="light dark">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute">
 <defs>
@@ -21,11 +22,11 @@
 <symbol id="scanIcon" viewBox="0 0 24 24"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M4 12h16"/></symbol>
 <symbol id="prev" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
 <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="archive" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></symbol>
 </defs></svg>
 <header class=bar>
 <h2><svg class=logo viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="14" fill="#124e44"/><circle cx="20" cy="15" r="8" fill="#fff5ce"/><path d="M8 14 20 20 32 14V24Q32 30 20 34Q8 30 8 24Z" fill="#b9f4a8" stroke="#124e44" stroke-width="2"/></svg>Pocket</h2>
-<button id=theme aria-label="Switch light or dark theme"><svg class=lightIcon><use href="#moon"/></svg><svg class=darkIcon><use href="#sun"/></svg></button>
-<button id=settings>Profile</button></header>
+<button id=settings aria-label="Profile and settings" aria-haspopup="dialog">P</button></header>
 <div id=overview>
 <section class=hero>
 <svg class=waves viewBox="0 0 400 240" preserveAspectRatio="none" aria-hidden="true">
@@ -71,18 +72,57 @@
 <p>Enter the latest statement each month. Estimates include purchases after the statement day and payments you confirm below.</p>
 <button type=submit>Save statement</button> <button type=button onclick="document.getElementById('cardModal').close()">Close</button>
 <div id=payments></div></form></dialog>
-<dialog id=modal><form id=editor>
-<h3 id=title></h3><small id=entryInfo></small>
-<label>Name<input id=merchant required maxlength=80></label>
-<label>Amount in ₹<input id=amount type=number min=.01 step=.01 required></label>
+<div id=undoBar hidden role=status><span id=undoText></span><button id=undoDeleteBtn>Undo</button></div>
+<dialog id=modal class=sheet aria-labelledby=title><form id=editor>
+<header><h3 id=title></h3><button type=button class=closeBtn aria-label="Close editor" onclick="pocketBack()">×</button></header>
+<div id=kindTabs role=group aria-label="Transaction type"></div>
+<label id=kindLabel hidden>Type<select id=kind><option>Expense<option>Income<option>Transfer<option>Investment<option>Ignored</select></label>
+<label class=amountBox><span>Amount in rupees</span><b>₹</b><input id=amount placeholder="0.00" inputmode=decimal type=number min=.01 step=.01 required></label>
+<label><span id=nameHint>Name</span><input id=merchant required maxlength=80></label>
+<div class=entryGrid>
+<label><span id=accountHint>Account</span><select id=wallet></select></label>
+<label id=toLabel>Transfer to<select id=to></select></label>
 <label id=dayLabel>Day each month<input id=day type=number min=1 max=31></label>
 <label id=dateLabel>Date<input type=date id=when></label>
-<label id=kindLabel>Type<select id=kind><option>Expense<option>Income<option>Transfer<option>Investment<option>Ignored</select></label>
-<label>Account / paid from<select id=wallet></select></label>
-<label id=toLabel>Transfer to<select id=to></select></label>
 <label id=fundLabel>Spending purpose<select id=fund></select></label>
-<label id=catLabel>Category or note<input id=category maxlength=100></label>
+</div>
+<details id=catLabel><summary id=noteTitle>Category or note</summary>
+<input aria-label="Category or note" id=category maxlength=100 placeholder="Add a category or note">
+<div id=tags></div></details>
+<small id=entryInfo></small>
 <div id=actions></div></form></dialog>
+<dialog id=preferences class=sheet aria-labelledby=settingsTitle>
+<header><h2 id=settingsTitle>Settings</h2><button class=closeBtn aria-label="Close settings" onclick="pocketBack()">×</button></header>
+<div class=identity><b id=menuInitial></b><div><strong id=menuName></strong><small id=accountCount></small></div></div>
+<h4>My finances</h4>
+<div class=options>
+<button id=accountsMenu><svg><use href="#home"/></svg>Profile &amp; accounts</button>
+<button id=cardsMenu><svg><use href="#card"/></svg>Credit cards</button>
+<button id=rulesMenu><svg><use href="#plans"/></svg>Recurring payments</button>
+</div>
+<h4>Preferences</h4>
+<div class=options>
+<button id=appearanceMenu><svg><use href="#moon"/></svg>Appearance<small id=appearanceValue></small></button>
+<button id=trackingMenu><svg><use href="#scanIcon"/></svg>SMS &amp; payment settings</button>
+<button id=backupMenu><svg><use href="#archive"/></svg>Backup &amp; restore</button>
+</div>
+</dialog>
+<dialog id=appearance class=sheet aria-labelledby=appearanceTitle>
+<header><h2 id=appearanceTitle>Appearance</h2><button class=closeBtn aria-label="Back to settings" onclick="pocketBack()">×</button></header>
+<p>Follow your phone’s theme or choose a look for Pocket.</p>
+<div class=options>
+<button id=systemMode><i class="swatch both"></i>Use device settings</button>
+<button id=lightMode><i class="swatch day"></i>Light</button>
+<button id=darkMode><i class="swatch night"></i>Dark</button>
+</div>
+<h4>Surface style</h4>
+<button id=glassToggle role=switch aria-checked=true><span>Liquid glass<small id=glassHint>Soft reflections and frosted panels</small></span><i aria-hidden=true></i></button>
+</dialog>
+<dialog id=picker class=sheet aria-labelledby=pickTitle>
+<header><h2 id=pickTitle>Choose a bank</h2><button class=closeBtn aria-label="Close list" onclick="pocketBack()">×</button></header>
+<input id=pickQuery type=search autocomplete=off placeholder="Search by bank name or initials" aria-label="Filter options">
+<div id=pickRows class=options></div>
+</dialog>
 <dialog id=setup>
 <header><h2 id=greeting>Welcome to Pocket</h2><button id=closeSetup>Close</button></header>
 <p id=intro>Set up your own ledger or restore an existing profile.</p>
@@ -99,11 +139,11 @@
 </details>
 
 <small id=progress></small>
-<datalist id=bankChoices></datalist>
+
 <form id=wizard>
 <fieldset><h3>Which accounts do you use?</h3>
 <label>Profile name<input id=profileName required maxlength=40 placeholder="Your name"></label>
-<p>Type a bank name and choose a suggestion for SMS matching. Use + Bank account for each additional bank. You can also type a custom name for manual tracking.</p>
+<p>Choose your main bank first. Search by name or initials to match SMS alerts, or enter a custom account for manual tracking.</p>
 <div id=banks></div><button id=addBank type=button>＋ Bank account</button></fieldset>
 <fieldset><h3>Any credit cards?</h3>
 <p>Enter statement and payment days. Repayments come from your main account.</p>
@@ -119,4 +159,4 @@
 <p id=feedback role=alert></p><header><button type=button id=backStep>Back</button><button type=submit class=active id=nextStep>Continue</button></header>
 </form></dialog>
 <script src=ledger.js></script><script src=app.js></script>
-<script src=profile.js></script><script src=glass.js></script>
+<script src=controls.js></script><script src=profile.js></script><script src=glass.js></script><script src=optics.js></script>

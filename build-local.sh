@@ -7,11 +7,11 @@ sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-37.0/android.jar"
 out="$PWD/app/build/local"
-version=0.6.0-beta.1
-code=8
+version=0.7.0-preview.3
+code=11
 if [[ "${1:-}" == "--diagnostic" ]]; then
   out="$PWD/app/build/diagnostic"
-  version=0.6.0-diagnostic
+  version=0.7.0-diagnostic
 fi
 mkdir -p "$out"
 work=$(mktemp -d "$out/tmp.XXXXXX")

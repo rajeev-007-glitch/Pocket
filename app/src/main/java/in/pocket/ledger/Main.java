@@ -2,6 +2,7 @@ package in.pocket.ledger;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -49,7 +50,25 @@ public class Main extends Activity {
         view.addJavascriptInterface(cloud,"Cloud");
         setContentView(safeArea);
         safeArea.requestApplyInsets();
+        if(Build.VERSION.SDK_INT>=33){
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::routeBack);
+        }
         view.loadUrl("file:///android_asset/index.html");
+    }
+    private boolean backPending;
+    private void routeBack(){
+        if(backPending)return;
+        backPending=true;
+        view.evaluateJavascript("typeof pocketBack==='function' && pocketBack()",handled->{
+            backPending=false;
+            if("false".equals(handled))moveTaskToBack(true);
+        });
+    }
+    @Override public void onBackPressed(){routeBack();}
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        view.evaluateJavascript("window.applyTheme && applyTheme()",null);
     }
     protected void onActivityResult(int code,int result,android.content.Intent data){
         super.onActivityResult(code,result,data);
@@ -64,6 +83,10 @@ public class Main extends Activity {
         view.evaluateJavascript("syncInbox()",null);
     }
     public class Inbox {
+        @JavascriptInterface public boolean nightMode(){
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        }
         @JavascriptInterface public void darkBars(boolean dark){
             runOnUiThread(()->{
                 int color=dark?Color.rgb(14,25,24):Color.rgb(243,246,244);

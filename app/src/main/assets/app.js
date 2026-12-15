@@ -15,6 +15,15 @@ function loadAccounts(){
   }
 }
 function fields(){
+  const kind=$('kind').value
+  $('editor').dataset.kind=kind
+  for(const tab of $('kindTabs').children)tab.setAttribute('aria-pressed',String(tab.value===kind))
+  $('accountHint').textContent=kind==='Income'?'Received in':kind==='Transfer'?'Transfer from':'Paid from'
+  $('nameHint').textContent=kind==='Income'?'Received from':kind==='Transfer'?'Transfer name':'Name'
+  $('merchant').placeholder=kind==='Income'?'Salary or payer':kind==='Transfer'?'e.g. Monthly savings':'Merchant or description'
+  $('tags').replaceChildren()
+  const tags={Expense:['Food','Travel','Bills','Shopping','Home'],Income:['Salary','Refund','Interest'],Transfer:['Savings','Card payment'],Investment:['SIP','Stocks','Deposit']}
+  for(const tag of tags[kind]||[])button('tags',tag,()=>{$('category').value=tag})
   $('toLabel').hidden=$('kind').value!=='Transfer'
   $('fundLabel').hidden=$('kind').value!=='Expense'
 }
@@ -32,13 +41,6 @@ function button(parent,label,fn){
 }
 let page='overview'
 const root=document.documentElement
-function theme(mode){
-  root.dataset.mode=mode
-  window.Inbox?.darkBars?.(mode==='dark')
-  $('theme').title=mode==='dark'?'Switch to light mode':'Switch to dark mode'
-}
-theme(localStorage.mode||(window.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'))
-$('theme').onclick=()=>theme(localStorage.mode=root.dataset.mode==='dark'?'light':'dark')
 function icon(name){
   const node=document.createElement('i')
   node.innerHTML='<svg aria-hidden="true"><use href="#'+name+'"/></svg>'
@@ -52,6 +54,7 @@ function entryIcon(x){
   return 'out'
 }
 function navigate(where){
+  rememberPage(where)
   const pageBefore=page
   page=where
   $('search').value=''
@@ -176,10 +179,34 @@ function paint(){
     row.append(icon(entryIcon(x)),left,right);row.onclick=()=>edit(x,!!x.day);$('list').append(row)
   }
 }
+let undoTimer
+function clearUndo(){
+  window.clearTimeout?.(undoTimer)
+  $('undoBar').hidden=true
+  $('undoDeleteBtn').onclick=null
+}
+function removeEntry(x,done){
+  const details=[x.peer&&'Both sides of this transfer will be deleted.',
+    db.items.some(t=>t.link===x.id)&&'The linked bill will return to pending.',
+    'Future recurring payments will stay scheduled.'].filter(Boolean)
+  if(!confirm(['Delete '+x.name+' · '+money(x.value)+'?',...details].join('\n')))return
+  const change=deleteTransaction(db,x.id)
+  if(!change)return
+  clearUndo()
+  done()
+  $('undoText').textContent=(x.peer?'Transfer':'Transaction')+' deleted · '+money(x.value)
+  $('undoBar').hidden=false
+  $('undoDeleteBtn').onclick=()=>{
+    clearUndo()
+    undoDelete(db,change)
+    render()
+  }
+  undoTimer=window.setTimeout?.(clearUndo,10000)
+}
 function edit(x,rule=false){
   const pending=x?.type==='Pending'
   const instalment=isInstalment(db,x)
-  $('title').textContent=instalment?'Instalment payment':rule?'Monthly bill':pending?'Confirm payment':'Transaction'
+  $('title').textContent=instalment?'Instalment payment':rule?'Monthly bill':pending?'Confirm payment':x?'Edit transaction':'Add transaction'
   $('merchant').value=x?.name||''
   $('amount').value=x?x.value/100:''
   $('dayLabel').hidden=!rule
@@ -188,21 +215,32 @@ function edit(x,rule=false){
   $('dateLabel').hidden=rule
   $('when').value=iso(new Date(pending||!x?Date.now():x.time))
   $('when').required=!rule
-  $('kindLabel').hidden=pending
+  $('kindTabs').replaceChildren()
+  $('kindTabs').hidden=pending
+  const types=rule?['Expense','Transfer']:['Expense','Income','Transfer','Investment']
+  if(x&&!rule)types.push('Ignored')
+  for(const kind of types){
+    const tab=button('kindTabs',kind==='Investment'?'Invest':kind==='Ignored'?'Ignore':kind,()=>{
+      $('kind').value=kind
+      fields()
+    })
+    tab.value=kind
+  }
   for(const option of $('kind').options)option.hidden=rule&&!['Expense','Transfer'].includes(option.value)
   $('kind').value=rule||pending?(x?.to?'Transfer':'Expense'):x?.type||'Expense'
-  $('wallet').value=x?.wallet||''
+  $('wallet').value=x?x.wallet||'':primary()
   $('to').value=x?.to||''
-  $('fund').value=x?.fund||''
+  $('fund').value=x?x.fund||'':funds[primary()]||''
   fields()
   $('catLabel').hidden=rule
   $('category').value=x?.category||''
+  $('catLabel').open=!!x?.category
   $('actions').replaceChildren()
-  function done(){ $('modal').close();render() }
+  function done(){ clearUndo();$('modal').close();render() }
   $('editor').onsubmit=e=>{
     e.preventDefault()
-    if(rule&&$('kind').value==='Transfer'&&(!$('wallet').value||!$('to').value||$('wallet').value===$('to').value)){
-      alert('Choose two different accounts for this monthly transfer.')
+    if($('kind').value==='Transfer'&&((rule||!x)&&(!$('wallet').value||!$('to').value)||$('wallet').value&&$('wallet').value===$('to').value)){
+      alert('Choose two different accounts for this transfer.')
       return
     }
     const item=x||{id:'manual'+Date.now()}
@@ -215,7 +253,7 @@ function edit(x,rule=false){
     if(rule){
       item.day=Number($('day').value)
       if(!x){item.start=month(new Date());db.rules.push(item)}
-      page='plans';tab='Monthly'
+      rememberPage('plans');page='plans';tab='Monthly'
     }else{
       if(item.peer && $('kind').value!=='Transfer'){
         const peer=db.items.find(y=>y.id===item.peer)
@@ -234,7 +272,7 @@ function edit(x,rule=false){
       item.time=new Date($('when').value+'T00:00').getTime()
       if(!x&&item.type==='Transfer'&&item.wallet===primary()&&cardsForProfile().includes(item.to))item.paymentConfirmed=true
       item.edited=true
-      if(!x){db.items.push(item);cursor=new Date(item.time);cursor.setDate(1);page='overview';tab='All'}
+      if(!x){rememberPage('overview');db.items.push(item);cursor=new Date(item.time);cursor.setDate(1);page='overview';tab='All'}
     }
     done()
   }
@@ -261,8 +299,8 @@ function edit(x,rule=false){
       })
     }
   }
-  button('actions',pending?(instalment?'Payment sent · add manually':x.to?'Confirm transfer':'Paid · add expense'):'Save',null).type='submit'
-  button('actions','Cancel',()=>$('modal').close())
+  button('actions',pending?(instalment?'Payment sent · add manually':x.to?'Confirm transfer':'Paid · add expense'):x?'Save changes':rule?'Add bill':'Add transaction',null).type='submit'
+  if(x&&!rule)button('actions','Delete transaction',()=>removeEntry(x,done)).className='deleteEntry'
   if(rule&&x)button('actions','Stop future bills',()=>{db.rules=db.rules.filter(r=>r!==x);done()})
   if(pending){
     button('actions','Skip',()=>{x.type='Ignored';done()})
@@ -271,7 +309,9 @@ function edit(x,rule=false){
     }
   }
   $('entryInfo').textContent=x&&!rule?[x.name,x.sender,x.account&&'••'+x.account,x.matchReason].filter(Boolean).join(' · '):''
+  refreshPickers($('editor'))
   $('modal').showModal()
+  $('modal').scrollTop=0
 }
 function syncInbox(){
   if(!db.profile)return

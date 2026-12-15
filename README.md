@@ -4,15 +4,27 @@
 
 **An offline Android expense tracker for Indian bank alerts.** Start with manual entries or let Pocket pick up recent INR payments from SMS. Edit categories when you have time and keep transfers between your own accounts out of spending totals.
 
-[**Download the Android beta**](https://github.com/rajeev-007-glitch/Pocket/releases/download/v0.6.0-beta.1/Pocket-0.6.0-beta.1.apk) · [Release notes](releases/v0.6.0-beta.1/NOTES.md) · [Report an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new)
+[**Download the Android preview**](https://github.com/rajeev-007-glitch/Pocket/releases/download/v0.7.0-preview.3/Pocket-0.7.0-preview.3.apk) · [Release notes](releases/v0.7.0-preview.3/NOTES.md) · [Report an issue](https://github.com/rajeev-007-glitch/Pocket/issues/new)
 
 | Android | Version in Settings | SMS access | Internet access | Backup |
 | --- | --- | --- | --- | --- |
-| 8.0+ | 0.6.0-beta.1 · build 8 | Optional | None in this APK | Manual JSON |
+| 8.0+ | 0.7.0-preview.3 · build 11 | Optional | None in this APK | Manual JSON |
+
+## Interface preview · 0.7
+
+![Illustrated Pocket home, settings and searchable bank picker](docs/preview.svg)
+
+Run `node preview.js` and open `app/build/preview/Pocket.html` for five interactive examples. Each uses a temporary sample ledger. In **Appearance**, switch **Liquid glass** on or off to compare the treatments. The 0.7 preview follows device appearance by default. Tap the profile initial in the top right to manage accounts, cards, recurring payments, SMS, backups or **Appearance**. Android Back dismisses the top sheet before returning to earlier screens.
+
+Tap **+** to add a transaction or open a row to edit it. Choose the type, enter the amount and check the account. Expand **Category or note** for shortcuts or custom text. **Delete transaction** asks for confirmation and offers Undo for 10 seconds. This removes both sides of a paired transfer. Deleting one scheduled entry keeps future months intact. Pocket remembers deleted source IDs across scans and leaves your phone’s SMS untouched.
+
+The glass effect uses displacement maps and highlights inspired by [Kube’s Liquid Glass article](https://kube.io/blog/liquid-glass-css-svg/). WebViews without the required filter support use the frosted style.
+
+The installation instructions below apply to the linked 0.6 beta.
 
 ## First run
 
-1. Download **Pocket-0.6.0-beta.1.apk** on your Android phone. On the [Releases page](https://github.com/rajeev-007-glitch/Pocket/releases), choose the APK under **Assets**. The source archives are for developers.
+1. Download **Pocket-0.7.0-preview.3.apk** on your Android phone. On the [Releases page](https://github.com/rajeev-007-glitch/Pocket/releases), choose the APK under **Assets**. The source archives are for developers.
 2. Open the APK from **Files → Downloads**. If Android asks, allow this browser or file manager to install the app only if you trust the source. You can turn that permission off again after installation.
 3. Open **Pocket**. No login, Google account, bank password, card number or OTP is required.
 

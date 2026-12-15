@@ -30,3 +30,16 @@ handlers.pointermove({...touch,clientX:115})
 handlers.pointercancel({...touch,type:'pointercancel'})
 assert.deepEqual(pages,['cards'])
 console.log('Tab geometry, tap, drag and cancellation passed')
+
+const {glassMaps}=require('./app/src/main/assets/optics')
+for(const density of [1,2]){
+  const {w,h,shift,shine,scale}=glassMaps(100,40,20,10,8,density)
+  const center=(h/2*w+w/2)*4,left=h/2*w*4,right=left+(w-1)*4
+  assert.ok(scale>0&&Number.isFinite(scale))
+  assert.deepEqual([...shift.slice(center,center+2)],[128,128])
+  assert.equal(shine[center+3],0)
+  assert.ok(shift[left]>128&&shift[right]<128)
+  assert.ok(shine[left+3]>shine[right+3])
+  assert.ok(shift[2*w+1]>128&&shift[shift.length-2*w+1]<128)
+}
+console.log('Glass refraction and directional highlights passed')

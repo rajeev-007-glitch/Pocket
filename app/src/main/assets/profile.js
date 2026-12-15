@@ -7,6 +7,7 @@ function validateBackup(data){
     !p.accounts.every(a=>valid(a.name)&&!Object.prototype.hasOwnProperty.call(Object.prototype,a.name)&&valid(a.fund)&&(!a.issue||day(a.issue)&&day(a.due)&&valid(a.bank)))||
     !p.accounts.some(a=>!a.issue&&a.name===p.primary)||
     new Set(p.accounts.map(a=>a.name.toLowerCase())).size!==p.accounts.length||
+    (data.deletedIds!==undefined&&(!Array.isArray(data.deletedIds)||!data.deletedIds.every(valid)))||
     !Array.isArray(data.items)||!data.items.every(x=>cash(x)&&Number.isFinite(x.time)&&['Income','Expense','Transfer','Pending','Ignored','Investment'].includes(x.type))||
     !Array.isArray(data.rules)||!data.rules.every(r=>cash(r)&&day(r.day)&&Number.isInteger(r.start)&&r.start>=23000&&r.start<30000&&(!r.dueDay||day(r.dueDay)))||
     !data.cards||typeof data.cards!=='object'||Array.isArray(data.cards)||
@@ -26,12 +27,9 @@ if(typeof module!=='undefined')module.exports={validateBackup,renameAccounts}
 else startProfile()
 
 function startProfile(){
-  for(const [name,aliases] of bankCatalog){
-    $('bankChoices').append(new Option(aliases.split('|')[0],name))
-  }
   let p=db.profile
   const form=$('wizard'),modal=$('setup')
-  let step=0
+  let step=0,section=null
   function field(parent,title,value='',type='text',optional=false){
     const label=document.createElement('label')
     label.textContent=title
@@ -60,11 +58,11 @@ function startProfile(){
   function account(a={},card=false){
     const row=group(card?'credit':'banks',a)
     row.titleField=field(row,card?'Card name':'Bank name',a.name)
-    if(!card)row.titleField.setAttribute('list','bankChoices')
+    if(!card)bankField(row.titleField,'Choose a bank')
     row.purpose=field(row,'Default purpose',a.fund||'General')
     if(card){
       row.bank=field(row,'Issuer',a.bank)
-      row.bank.setAttribute('list','bankChoices')
+      bankField(row.bank,'Card issuer')
       const pair=document.createElement('div')
       pair.className='pair';row.append(pair)
       row.issue=field(pair,'Statement day',a.issue,'number')
@@ -120,13 +118,17 @@ function startProfile(){
     Array.from(form.querySelectorAll('fieldset')).forEach((f,i)=>{f.hidden=f.disabled=i!==n})
     $('progress').style.setProperty('--step',((n+1)*25)+'%')
     $('progress').textContent='Step '+(n+1)+' of 4'
-    $('nextStep').textContent=n===3?'Save profile':'Continue'
+    $('nextStep').textContent=section!==null?'Save changes':n===3?'Save profile':'Continue'
+    $('progress').hidden=section!==null
+    $('backStep').hidden=section!==null
     $('backStep').disabled=!n
     $('feedback').textContent=''
     refresh()
+    refreshPickers(form)
     modal.scrollTop=0
   }
-  function open(){
+  function open(target=null){
+    section=target
     for(const id of ['banks','credit','recurring'])$(id).replaceChildren()
     $('mainBank').replaceChildren();$('posBank').replaceChildren()
     $('profileName').value=p?.name||''
@@ -136,18 +138,31 @@ function startProfile(){
     $('closeSetup').hidden=!p
     $('exportFile').hidden=!p||!!(window.Cloud&&!Cloud.exportFile)
     $('connect').hidden=!p
-    $('greeting').textContent=p?'Profile settings':'Welcome to Pocket'
+    const backup=target===4
+    $('greeting').textContent=backup?'Backup & restore':p?'Settings':'Welcome to Pocket'
+    $('backupPanel').hidden=p&&!backup
+    $('backupPanel').open=backup
+    $('wizard').hidden=backup
+    $('intro').hidden=!!p
     $('intro').textContent=p?'Edit your accounts, bills and preferences.':'Start fresh or restore a saved profile.'
-    show(0);modal.showModal()
+    show(backup?0:target??0);modal.showModal()
     if(window.Cloud)Cloud.status()
   }
-  $('settings').onclick=open
-  modal.oncancel=e=>{if(!p)e.preventDefault()}
+  ;['accountsMenu','cardsMenu','rulesMenu','trackingMenu','backupMenu'].forEach((id,index)=>{
+    $(id).onclick=()=>open(index)
+  })
+  window.backFromSetup=()=>{
+    if(p){modal.close();return true}
+    if($('backupPanel').open){$('backupPanel').open=false;return true}
+    if(step){show(step-1);return true}
+    return false
+  }
+  modal.oncancel=e=>{if(!p){e.preventDefault();window.backFromSetup()}}
   $('closeSetup').onclick=()=>modal.close()
   $('backStep').onclick=()=>show(step-1)
   $('addBank').onclick=()=>account()
   $('addCard').onclick=()=>account({},true)
-  $('addRule').onclick=()=>rule()
+  $('addRule').onclick=()=>{rule();refreshPickers(form)}
   function report(message){
     $('feedback').textContent=message
     $('feedback').scrollIntoView?.({block:'nearest'})
@@ -158,11 +173,17 @@ function startProfile(){
   }
   function submitStep(){
     const list=accounts()
+    if(list.some(a=>a.issue&&!a.bank))return report('Choose the issuing bank for each card.')
     if(!rows('banks').length||new Set(list.map(a=>a.name.toLowerCase())).size!==list.length||list.some(a=>!a.name||!a.fund))
       return report('Use distinct names and include at least one bank.')
+    if(section===0||section===1){
+      const removed=p.accounts.filter(a=>![...rows('banks'),...rows('credit')].some(r=>r.source===a))
+      if(removed.some(a=>db.rules.some(r=>r.wallet===a.name||r.to===a.name)))return report('Change recurring payments that use this account before removing it.')
+      refresh()
+    }
     if(step===2&&rows('recurring').some(r=>r.to.value&&(!r.from.value||r.from.value===r.to.value)))
       return report('Select two different accounts for transfers.')
-    if(step<3)return show(step+1)
+    if(section===null&&step<3)return show(step+1)
     const next=JSON.parse(JSON.stringify(db))
     renameAccounts(next,renames())
     next.profile={name:$('profileName').value.trim(),accounts:list,primary:$('mainBank').value,pos:$('posBank').value,sms:$('smsOpt').checked}
@@ -178,11 +199,16 @@ function startProfile(){
       const record=JSON.stringify(data)
       localStorage.pocket=record
       if(localStorage.pocket!==record)throw Error('Storage did not retain the profile.')
+      clearUndo()
       db=data
       p=db.profile
-      tab='All'
+      if(section===null||section===4){
+        historyPages.length=0
+        page='overview';tab='All';$('search').value=''
+      }
       dashboard()
       modal.close()
+      if($('preferences').open)$('preferences').close()
       $('status').textContent='Profile saved · '+$('status').textContent
     }catch(e){report('Could not finish saving. '+e.message)}
   }
@@ -215,9 +241,12 @@ function startProfile(){
   else dashboard()
   function dashboard(){
     loadAccounts()
-    $('settings').textContent=p.name+' · Settings'
-    page='overview'
-    $('search').value=''
+    const initial=Array.from(p.name.trim())[0]?.toUpperCase()||'P'
+    $('settings').textContent=$('menuInitial').textContent=initial
+    $('settings').setAttribute('aria-label',p.name+' · Settings')
+    $('menuName').textContent=p.name
+    const banks=p.accounts.filter(a=>!a.issue).length,cards=cardsForProfile().length
+    $('accountCount').textContent=banks+' bank account'+(banks===1?'':'s')+' · '+cards+' credit card'+(cards===1?'':'s')
     syncInbox()
   }
 }

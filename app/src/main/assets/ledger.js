@@ -137,11 +137,13 @@ function pairTransfers(db,protectedIds){
 function ingest(db,rows,stats={}){
   Object.assign(stats,{added:0,unknown:0,unparsed:0,skipped:0})
   const protectedIds=new Set(db.items.map(x=>x.link).filter(Boolean))
+  const deleted=new Set(db.deletedIds)
   const byId=new Map(db.items.map(x=>[x.id,x]))
   let filtered=0
   for(const row of rows){
     if(db.restoredThrough && row[1]<=db.restoredThrough){stats.skipped++;continue}
     const id=db.restoredThrough?'sms-'+row[1]+'-'+row[0]:row[0]
+    if(deleted.has(String(id))){stats.skipped++;continue}
     const old=byId.get(id)
     if(old&&(old.edited||old.peer||old.type==='Ignored'||old.link||old.paymentConfirmed||
       protectedIds.has(id)||old.time!==row[1]||old.parser===3)){stats.skipped++;continue}
@@ -176,11 +178,13 @@ function ingest(db,rows,stats={}){
 }
 function month(d){return d.getFullYear()*12+d.getMonth()}
 function schedule(db,now){
+  const deleted=new Set(db.deletedIds)
   for(const r of db.rules){
     for(let m=r.start;m<=month(now);m++){
       const day=Math.min(r.day,new Date(2000,m-24000+1,0).getDate())
       const time=new Date(2000,m-24000,day).getTime()
       const id=r.id+'-'+m
+      if(deleted.has(id))continue
       const existing=db.items.find(x=>x.id===id)
       const dueTime=r.dueDay?new Date(2000,m-24000,r.dueDay).getTime():undefined
       if(existing && dueTime)existing.dueTime=dueTime
@@ -354,3 +358,36 @@ function transferSuggestions(db,x){
     y.type===(x.type==='Expense'?'Income':'Expense')&&!y.pos&&!y.nonTransfer&&
     Math.abs(y.time-x.time)<86400000&&!db.items.some(t=>t.link===y.id))
 }
+
+// Keep only source IDs across scans and monthly schedule generation.
+function deleteTransaction(db,id){
+  const target=db.items.find(x=>x.id===id)
+  if(!target)return
+  const ids=new Set([id])
+  if(target.peer)ids.add(target.peer)
+  const removed=[],links=[]
+  db.items=db.items.filter((item,index)=>{
+    if(ids.has(item.id)){
+      removed.push({item,index})
+      return false
+    }
+    if(ids.has(item.link)){
+      links.push({item,previous:{...item}})
+      item.type='Pending'
+      delete item.link
+      delete item.beforeLink
+    }
+    return true
+  })
+  const keys=removed.map(({item})=>String(item.id)).filter(key=>!/^manual\d+$/.test(key))
+  db.deletedIds=[...new Set([...(db.deletedIds||[]),...keys])]
+  return {removed,links,keys}
+}
+function undoDelete(db,{removed,links,keys}){
+  db.deletedIds=db.deletedIds.filter(key=>!keys.includes(key))
+  for(const {item,index} of removed)db.items.splice(index,0,item)
+  for(const {item,previous} of links){
+    if(item.type==='Pending'&&!item.link)Object.assign(item,previous)
+  }
+}
+if(typeof module!=='undefined')Object.assign(module.exports,{deleteTransaction,undoDelete})
